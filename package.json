@@ -14,7 +14,12 @@
     "db:migrate": "tsx --conditions=react-server scripts/db.ts migrate",
     "db:seed": "tsx --conditions=react-server scripts/db.ts seed",
     "db:reset": "tsx --conditions=react-server scripts/db.ts reset",
-    "cron": "tsx --conditions=react-server scripts/cron.ts"
+    "cron": "tsx --conditions=react-server scripts/cron.ts",
+    "prepare": "git config core.hooksPath scripts/git-hooks 2>/dev/null || true",
+    "create-admin": "tsx --conditions=react-server scripts/create-admin.ts",
+    "scan:secrets": "node scripts/scan-secrets.mjs --staged",
+    "scan:bundle": "node scripts/scan-secrets.mjs --bundle",
+    "test:security": "vitest run tests/security"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",

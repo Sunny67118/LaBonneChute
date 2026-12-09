@@ -1,0 +1,16 @@
+#!/bin/sh
+# Bloque tout commit contenant un secret (gitleaks) ou un fichier sensible.
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+for f in $staged; do
+  case "$f" in
+    .env.example) ;;
+    .env|.env.*|*.pem|*.key|*.p12|*.pfx|*.dump|*.backup|.vercel/*)
+      echo "Refusé : $f ne doit jamais être commité." >&2; exit 1 ;;
+  esac
+done
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --redact --no-banner -c .gitleaks.toml || {
+    echo "Secret détecté : commit bloqué. Retirez la valeur et utilisez une variable d'environnement." >&2; exit 1; }
+else
+  node scripts/scan-secrets.mjs --staged || exit 1
+fi

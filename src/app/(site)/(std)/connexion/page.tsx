@@ -5,6 +5,7 @@ import { getCtx } from "@/server/auth";
 import { Button, Field, Flash, Input } from "@/components/ui";
 import { MaterialArt } from "@/components/material-art";
 import { DemoAccounts } from "@/components/demo-accounts";
+import { isDemoMode } from "@/lib/demo";
 import { loginAction, magicLinkAction } from "@/app/actions/auth";
 
 export const metadata = { title: "Connexion" };
@@ -12,7 +13,7 @@ export const metadata = { title: "Connexion" };
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   if (await getCtx()) redirect(sp.next ?? "/app");
-  const demo = process.env.NODE_ENV !== "production" || process.env.DEMO_MODE === "true";
+  const demo = isDemoMode();
   return (
     <div className="grid overflow-hidden rounded-3xl border border-line bg-bg-2 lg:grid-cols-[1.05fr_1fr]">
       {/* Panneau visuel */}

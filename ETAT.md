@@ -1,5 +1,17 @@
 # État d'avancement — à lire pour reprendre le projet
 
+> **Rappel sécurité :** le dépôt GitHub `Sunny67118/LaBonneChute` est **PUBLIC** (vérifié le 9 décembre 2026). La consigne demande un dépôt **privé**. Le propriétaire doit changer la visibilité et activer Secret scanning et Push protection (voir `SECURITY.md`). L'audit de l'historique est dans `docs/AUDIT-SECRETS.md` : aucun secret trouvé.
+
+## Complément n° 2 (branche `feat/ameliorations-2`) — en cours
+- [x] **I1** :
+  - audit des secrets (gitleaks, historique complet : propre) ;
+  - `.gitignore` strict, `.env.example` sans valeurs ;
+  - hook pre-commit et CI (gitleaks, `npm audit`, scan du bundle client, `test:security`) ;
+  - CodeQL et Dependabot ;
+  - `DEMO_MODE` (activé par défaut) ;
+  - `npm run create-admin` ;
+  - `SECURITY.md`.
+
 Dernière mise à jour : 9 décembre 2026.
 
 ## Résumé

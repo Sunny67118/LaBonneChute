@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { isDemoMode } from "@/lib/demo";
 import { redirect } from "next/navigation";
 import { ArrowRight, Building2, Factory, GraduationCap, Hammer, Landmark, Search, Store, Truck, Warehouse, Wrench } from "lucide-react";
 import { getCtx } from "@/server/auth";
@@ -38,7 +39,7 @@ export default async function Home() {
               (select avg(distance_km) from transactions where status = 'libere') as km`,
     ),
   ]);
-  const demo = process.env.NODE_ENV !== "production" || process.env.DEMO_MODE === "true";
+  const demo = isDemoMode();
   const ess = plans.find((p) => p.code === "essentiel");
   const vol = plans.find((p) => p.code === "volume");
   const rate = Number(ess?.seller_commission_rate ?? 0.06);

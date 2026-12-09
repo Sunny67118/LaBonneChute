@@ -1,0 +1,28 @@
+# Configuration gitleaks — règles par défaut + règles propres au projet.
+title = "La Bonne Chute"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "google-ai-key"
+description = "Clé d'API Google / Gemini"
+regex = '''\b(AIza[0-9A-Za-z_\-]{35}|AQ\.Ab[0-9A-Za-z_\-]{30,})\b'''
+keywords = ["aiza", "aq.ab"]
+
+[[rules]]
+id = "lbc-api-key"
+description = "Clé d'API publique La Bonne Chute"
+regex = '''\blbc_live_[0-9A-Za-z_\-]{20,}\b'''
+keywords = ["lbc_live_"]
+
+[[rules]]
+id = "neon-postgres-url"
+description = "URL Postgres avec mot de passe"
+regex = '''postgres(?:ql)?://[^:\s/]+:[^@\s]{8,}@[^\s'"]+'''
+keywords = ["postgres"]
+
+[allowlist]
+description = "Exemples factices documentés"
+regexes = ['''lbc_live_xxx''', '''votre_cle_ici''', '''ci-only-not-a-secret''']
+paths = ['''node_modules/''', '''\.next/''', '''package-lock\.json''']

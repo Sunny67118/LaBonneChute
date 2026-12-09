@@ -1,6 +1,7 @@
 import "server-only";
 import { readdirSync, readFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
+import { isDemoMode } from "@/lib/demo";
 
 /**
  * Accès base de données.
@@ -125,6 +126,8 @@ export async function migrate(db: Db) {
 }
 
 async function seedIfEmpty(db: Db) {
+  // Le seed ne contient que des données de démonstration : rien sans DEMO_MODE.
+  if (!isDemoMode()) return;
   const has = await db.one<{ n: number }>("select count(*)::int as n from organizations");
   if (!has || has.n === 0) {
     const { seed } = await import("./seed");
