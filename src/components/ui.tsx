@@ -31,7 +31,7 @@ export function ButtonLink({ variant = "primary", className, ...p }: ComponentPr
 }
 
 export function Card({ className, ...p }: ComponentProps<"div">) {
-  return <div className={clsx("rounded-[16px] border border-line bg-bg-2 p-5 elevated", className)} {...p} />;
+  return <div className={clsx("rounded-[16px] border border-line bg-bg-2 elevated", !/(^|\s)p-/.test(className ?? "") && "p-5", className)} {...p} />;
 }
 
 export function PageHeader({ title, subtitle, actions, eyebrow }: { title: string; subtitle?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
