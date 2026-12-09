@@ -9,6 +9,13 @@ Le MVP complet est livré et fonctionne **sans aucune clé** (modes dégradés s
 
 **Dépôt distant :** `origin` = https://github.com/Sunny67118/LaBonneChute.git, branche `main`. Reprise sur un autre poste : `git clone https://github.com/Sunny67118/LaBonneChute.git`, puis suivre « Relancer » ci-dessous.
 
+## Déploiement en ligne
+- **URL : https://la-bonne-chute.vercel.app** (Vercel, projet `la-bonne-chute`, base Neon Postgres `la-bonne-chute-db`, région Francfort).
+- Variables de production : `APP_SECRET`, `CRON_SECRET` (aléatoires), `AUTO_MIGRATE=true`, `AUTO_SEED=true`, `DEMO_MODE=true`, `NEXT_PUBLIC_APP_URL`. `DATABASE_URL` est fourni par l'intégration Neon.
+- Les migrations et les données de démo sont appliquées par l'application au premier démarrage, sous verrou Postgres. Les fichiers (photos, PDF) sont stockés en base (table `stored_files`).
+- Redéployer : `npx vercel deploy --prod`. Le dépôt GitHub n'est pas relié à Vercel (application GitHub de Vercel non installée), donc un push ne redéploie pas automatiquement.
+- Le port 5432 est bloqué depuis le poste de développement : les commandes `db:*` ne peuvent pas viser Neon en local.
+
 ## Étapes du § 13
 - [x] 1. Squelette Next.js, base (PGlite/Postgres), auth, organisations/rôles, RLS, design system
 - [x] 2. Référentiels, moteur de prix, tests chiffrés
