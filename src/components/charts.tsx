@@ -150,8 +150,10 @@ export function Bars({ values, labels, color = "var(--accent)", format }: { valu
   return (
     <div className="flex h-36 items-end gap-1.5" role="img" aria-label="Histogramme">
       {values.map((v, i) => (
-        <div key={i} className="group flex flex-1 flex-col items-center gap-1" title={`${labels[i]} : ${format(v)}`}>
-          <div className="w-full rounded-t-md transition-[filter] group-hover:brightness-125" style={{ height: `${Math.max(2, (v / max) * 100)}%`, background: color, animation: `rise 500ms var(--ease-enter) ${Math.min(i, 10) * 40}ms both` }} />
+        <div key={i} className="group flex h-full flex-1 flex-col items-center gap-1" title={`${labels[i]} : ${format(v)}`}>
+          <div className="flex w-full flex-1 items-end">
+            <div className="w-full rounded-t-md transition-[filter] group-hover:brightness-125" style={{ height: `${Math.max(2, (v / max) * 100)}%`, background: color, animation: `rise 500ms var(--ease-enter) ${Math.min(i, 10) * 40}ms both` }} />
+          </div>
           <span className="text-[10px] text-text-3">{labels[i]}</span>
         </div>
       ))}

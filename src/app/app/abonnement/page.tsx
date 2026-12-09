@@ -1,56 +1,182 @@
+import clsx from "clsx";
+import { Check, CreditCard, History, Minus, Sparkles } from "lucide-react";
 import { requireOrg } from "@/server/auth";
+import { getDb } from "@/server/db";
 import { getPlans, getSettings } from "@/server/settings";
 import { isStripeEnabled } from "@/server/stripe";
-import { Alert, Badge, Button, Card, Flash, PageHeader } from "@/components/ui";
-import { SavingsSimulator } from "@/components/savings-simulator";
+import { last12Months } from "@/server/dashboard";
+import { Alert, Badge, Button, Card, Flash, PageHeader, Section } from "@/components/ui";
+import { Bars } from "@/components/charts";
+import { ThresholdSimulator } from "@/components/threshold-simulator";
 import { dateFr, eur } from "@/lib/format";
 import { effectivePlan } from "@/lib/entitlements";
+import { subscriptionBreakEvenCents } from "@/lib/pricing";
 import { billingPortalAction, changePlanAction, rseOptionAction } from "@/app/actions/misc";
 
 export const metadata = { title: "Mon abonnement" };
+
+const PLAN_LABEL: Record<string, string> = { essentiel: "Essentiel", volume: "Volume", partenaire: "Partenaire" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const ctx = await requireOrg();
   const org = ctx.org;
-  const [plans, s] = await Promise.all([getPlans(), getSettings()]);
+  const db = await getDb();
+  const [plans, s, monthly, changes] = await Promise.all([
+    getPlans(),
+    getSettings(),
+    db.query<{ m: string; sales: string; commission: string }>(
+      `select to_char(coalesce(released_at, paid_at), 'YYYY-MM') as m, sum(lot_price_cents) as sales, sum(seller_commission_cents) as commission
+       from transactions where seller_org_id = $1 and paid_at is not null and status not in ('annule','rembourse')
+         and coalesce(released_at, paid_at) > now() - interval '12 months' group by 1`,
+      [org.id],
+    ),
+    db.query<{ created_at: string; details: { plan?: string; enabled?: boolean; simulated?: boolean } | null; action: string }>(
+      "select created_at, details, action from audit_log where organization_id = $1 and action like 'subscription.%' order by created_at desc limit 12",
+      [org.id],
+    ),
+  ]);
   const eff = effectivePlan(org);
   const ess = plans.find((p) => p.code === "essentiel");
   const vol = plans.find((p) => p.code === "volume");
+  const rate = Number(ess?.seller_commission_rate ?? 0.06);
+  const volCents = Number(vol?.monthly_price_cents ?? 0);
+  const be = subscriptionBreakEvenCents(volCents, rate);
+  const by = new Map(monthly.map((r) => [r.m, r]));
+  const months = last12Months().map((m) => ({ label: m.label, sales: Number(by.get(m.key)?.sales ?? 0), commission: Number(by.get(m.key)?.commission ?? 0) }));
+  const active = months.filter((m) => m.sales > 0);
+  const avgSales = active.length ? Math.round(active.reduce((a, m) => a + m.sales, 0) / active.length) : 0;
+  const recommended = avgSales > be ? "volume" : "essentiel";
+  const firstFree = Boolean(s.first_month_free);
+
+  const features: { label: string; get: (p: (typeof plans)[number]) => React.ReactNode }[] = [
+    { label: "Abonnement", get: (p) => (Number(p.monthly_price_cents) > 0 ? `${eur(p.monthly_price_cents, { decimals: false })}/mois` : "0 €") },
+    { label: "Commission vendeur", get: (p) => `${Math.round(Number(p.seller_commission_rate) * 100)} %` },
+    { label: "Frais d'installation", get: (p) => (Number(p.setup_fee_cents) > 0 ? eur(p.setup_fee_cents, { decimals: false }) : <Minus aria-label="aucun" className="h-4 w-4 text-text-3" />) },
+    { label: "Certificat d'impact", get: (p) => (p.rse_level === "complet" ? "Complet (CO2, PDF appels d'offres)" : "Simple (tonnes)") },
+    { label: "Documents et registre automatiques", get: () => <Check aria-label="inclus" className="h-4 w-4 text-success" /> },
+  ];
+
   return (
-    <div>
-      <PageHeader title="Mon abonnement" subtitle={<>Formule actuelle : <strong>{plans.find((p) => p.code === eff)?.label}</strong> {org.subscription_status === "trialing" && <Badge tone="green">essai jusqu&apos;au {dateFr(org.subscription_trial_ends_at)}</Badge>} {org.plan !== eff && <Badge tone="red">abonnement {org.subscription_status}</Badge>}</>} />
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        eyebrow="Commun"
+        title="Mon abonnement"
+        subtitle={
+          <span className="inline-flex flex-wrap items-center gap-2">
+            Formule actuelle : <strong>{plans.find((p) => p.code === eff)?.label}</strong>
+            {org.subscription_status === "trialing" && <Badge tone="green">essai jusqu&apos;au {dateFr(org.subscription_trial_ends_at)}</Badge>}
+            {org.plan !== eff && <Badge tone="red">abonnement {org.subscription_status}</Badge>}
+          </span>
+        }
+      />
       <Flash sp={sp} />
-      {!isStripeEnabled() && <div className="mb-4"><Alert>Mode démonstration : les changements de formule sont simulés (aucune clé Stripe).</Alert></div>}
+      {!isStripeEnabled() && <Alert tone="info">Mode démonstration : les changements de formule sont simulés (aucune clé Stripe).</Alert>}
+
+      {/* Comparateur de formules */}
       <div className="grid gap-4 md:grid-cols-3">
-        {plans.map((p) => (
-          <Card key={p.code} className={p.code === eff ? "border-2 border-green" : ""}>
-            <h2 className="text-lg font-bold">{p.label}</h2>
-            <p className="text-sm text-muted">{p.entry_door}</p>
-            <p className="mt-2 text-2xl font-extrabold">{eur(p.monthly_price_cents, { decimals: false })}<span className="text-sm font-normal">/mois</span></p>
-            {Number(p.setup_fee_cents) > 0 && <p className="text-xs">+ {eur(p.setup_fee_cents, { decimals: false })} d&apos;installation</p>}
-            <p className="text-sm">Commission vendeur {Math.round(Number(p.seller_commission_rate) * 100)} % — certificat {p.rse_level}</p>
-            {p.code === eff ? <Badge tone="green" className="mt-3">Formule actuelle</Badge> : (
-              <form action={changePlanAction} className="mt-3"><input type="hidden" name="plan" value={p.code} /><Button variant={p.code === "essentiel" ? "secondary" : "primary"} className="w-full">{p.code === "essentiel" ? "Revenir à Essentiel" : `Passer à ${p.label}`}{p.code !== "essentiel" && Boolean(s.first_month_free) ? " (1er mois offert)" : ""}</Button></form>
-            )}
-          </Card>
-        ))}
+        {plans.map((p) => {
+          const current = p.code === eff;
+          const reco = p.code === recommended && !current;
+          return (
+            <Card key={p.code} className={clsx("edge lift relative flex flex-col gap-4", current && "border-accent ring-1 ring-accent")}>
+              {(current || reco) && (
+                <span className={clsx("absolute -top-3 left-4 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold", current ? "bg-accent text-on-accent" : "bg-success text-on-accent")}>
+                  {current ? <Check aria-hidden className="h-3 w-3" /> : <Sparkles aria-hidden className="h-3 w-3" />}
+                  {current ? "Formule actuelle" : "Recommandée pour vous"}
+                </span>
+              )}
+              <div>
+                <h2 className="font-display text-xl font-bold">{p.label}</h2>
+                <p className="text-sm text-text-2">{p.entry_door}</p>
+              </div>
+              <p className="tabular font-display text-3xl font-bold">
+                {eur(p.monthly_price_cents, { decimals: false })}
+                <span className="text-sm font-normal text-text-2"> /mois</span>
+              </p>
+              <dl className="flex flex-col divide-y divide-line text-sm">
+                {features.map((f) => (
+                  <div key={f.label} className="flex items-center justify-between gap-3 py-2">
+                    <dt className="text-text-2">{f.label}</dt>
+                    <dd className="text-right font-medium">{f.get(p)}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="mt-auto">
+                {current ? (
+                  <p className="text-center text-sm text-text-3">Vous êtes sur cette formule.</p>
+                ) : (
+                  <form action={changePlanAction}>
+                    <input type="hidden" name="plan" value={p.code} />
+                    <Button variant={p.code === "essentiel" ? "secondary" : "primary"} className="w-full">
+                      {p.code === "essentiel" ? "Revenir à Essentiel" : `Passer à ${p.label}`}
+                      {p.code !== "essentiel" && firstFree ? " (1er mois offert)" : ""}
+                    </Button>
+                  </form>
+                )}
+              </div>
+            </Card>
+          );
+        })}
       </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <Section title="Simulateur de seuil">
+            <p className="-mt-1 text-sm text-text-2">
+              {avgSales > 0 ? <>Calé sur vos ventes moyennes : <strong className="tabular">{eur(avgSales, { decimals: false })}</strong> par mois actif.</> : "Faites glisser pour estimer vos ventes mensuelles."}
+            </p>
+            <ThresholdSimulator volumeMonthlyCents={volCents} commissionRate={rate} initialSalesCents={avgSales || 150000} />
+          </Section>
+        </Card>
+        <Card>
+          <Section title="Commissions payées, 12 mois">
+            <Bars values={months.map((m) => m.commission / 100)} labels={months.map((m) => m.label)} format={(n) => `${Math.round(n)} €`} />
+            <p className="text-sm text-text-2">
+              Total : <strong className="tabular">{eur(months.reduce((a, m) => a + m.commission, 0), { decimals: false })}</strong> de commission sur{" "}
+              <span className="tabular">{eur(months.reduce((a, m) => a + m.sales, 0), { decimals: false })}</span> de ventes.
+            </p>
+          </Section>
+        </Card>
+      </div>
+
       {eff === "essentiel" && (
-        <Card className="mt-4">
-          <h2 className="font-bold">Option certificat RSE complet seul — {eur(Number(s.rse_option_monthly_cents), { decimals: false })}/mois</h2>
-          <p className="text-sm text-muted">Tonnes, CO2 évité (si facteurs renseignés) et rapport PDF pour vos appels d&apos;offres, sans changer de formule.</p>
-          <form action={rseOptionAction} className="mt-3"><input type="hidden" name="enabled" value={org.rse_option ? "0" : "1"} /><Button variant="secondary">{org.rse_option ? "Désactiver l'option" : "Activer l'option"}</Button></form>
+        <Card className="flex flex-wrap items-center gap-4">
+          <div className="flex-1">
+            <h2 className="font-display font-semibold">Option certificat RSE complet seul — {eur(Number(s.rse_option_monthly_cents), { decimals: false })}/mois</h2>
+            <p className="text-sm text-text-2">Tonnes, CO2 évité (si facteurs renseignés) et rapport PDF pour vos appels d&apos;offres, sans changer de formule.</p>
+          </div>
+          <form action={rseOptionAction}>
+            <input type="hidden" name="enabled" value={org.rse_option ? "0" : "1"} />
+            <Button variant="secondary">{org.rse_option ? "Désactiver l'option" : "Activer l'option"}</Button>
+          </form>
         </Card>
       )}
-      <Card className="mt-4">
-        <h2 className="mb-3 font-bold">Simulateur de seuil</h2>
-        <SavingsSimulator volumeMonthlyCents={Number(vol?.monthly_price_cents ?? 0)} commissionRate={Number(ess?.seller_commission_rate ?? 0.06)} />
-      </Card>
-      <Card className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm">Factures, moyen de paiement, résiliation : portail client Stripe.</p>
-        <form action={billingPortalAction}><Button variant="secondary">Ouvrir le portail de facturation</Button></form>
-      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+        <Card>
+          <Section title={<span className="inline-flex items-center gap-2"><History aria-hidden className="h-5 w-5 text-accent" /> Historique</span>}>
+            {changes.length === 0 ? (
+              <p className="text-sm text-text-2">Aucun changement de formule pour l&apos;instant.</p>
+            ) : (
+              <ol className="relative flex flex-col gap-3 border-l border-line pl-4 text-sm">
+                {changes.map((c, i) => (
+                  <li key={i} className="relative">
+                    <span aria-hidden className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-accent" />
+                    <span className="tabular text-text-3">{dateFr(c.created_at, true)}</span>{" "}
+                    {c.action === "subscription.change" ? <>Passage à <strong>{PLAN_LABEL[c.details?.plan ?? ""] ?? c.details?.plan}</strong></> : <>Option RSE {c.details?.enabled ? "activée" : "désactivée"}</>}
+                    {c.details?.simulated && <span className="text-text-3"> (simulé)</span>}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </Section>
+        </Card>
+        <Card className="flex flex-col justify-between gap-3">
+          <p className="flex items-start gap-2 text-sm"><CreditCard aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-accent" /> Factures d&apos;abonnement, moyen de paiement, résiliation : portail client Stripe. Aucune donnée de carte ne transite par nos serveurs.</p>
+          <form action={billingPortalAction}><Button variant="secondary" className="w-full">Ouvrir le portail de facturation</Button></form>
+        </Card>
+      </div>
     </div>
   );
 }
