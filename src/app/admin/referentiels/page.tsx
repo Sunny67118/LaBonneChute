@@ -2,7 +2,7 @@ import { getDb } from "@/server/db";
 import { DEFAULT_SETTINGS } from "@/server/settings";
 import { Badge, Button, Card, Flash, Input, PageHeader, Select } from "@/components/ui";
 import { MATERIALS, dateFr, materialLabel } from "@/lib/format";
-import { emissionFactorAction, planAction, refPriceAction, settingAction } from "../../actions/admin";
+import { emissionFactorAction, planAction, refPriceAction, settingAction } from "@/app/actions/admin";
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;

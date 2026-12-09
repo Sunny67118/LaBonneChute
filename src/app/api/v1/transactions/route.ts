@@ -10,4 +10,4 @@ export const GET = apiRoute(async (_req, org) => {
     [org.id],
   );
   return NextResponse.json({ data: rows.map((r) => ({ ...r, lot_price_cents: Number(r.lot_price_cents), seller_commission_cents: Number(r.seller_commission_cents), seller_net_cents: Number(r.seller_net_cents) })) });
-});
+}, { scope: "transactions:read" });

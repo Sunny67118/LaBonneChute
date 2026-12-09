@@ -5,7 +5,7 @@ import { getSettings } from "./settings";
 import { nextNumber, storeDocument } from "./documents";
 import { PdfBuilder } from "./pdf";
 import { computeImpact, type ImpactLine } from "@/lib/impact";
-import { rseLevel } from "@/lib/entitlements";
+import { getEntitlements } from "./entitlements";
 import { dateFr, eur, materialLabel, num } from "@/lib/format";
 import type { Org } from "./auth";
 
@@ -56,7 +56,7 @@ export const METHODOLOGY = [
 
 export async function generateImpactCertificate(org: Org, from: string, to: string, q?: Queryable) {
   const db = q ?? (await getDb());
-  const level = rseLevel(org);
+  const level = (await getEntitlements(org, db)).rseLevel;
   const { impact, revenueCents, count } = await impactLines({ orgId: org.id, role: "any", from, to }, db);
   const publicId = `LBC-${randomToken(9).replace(/[-_]/g, "x").toUpperCase()}`;
   const number = await nextNumber("certificat_rse", db);

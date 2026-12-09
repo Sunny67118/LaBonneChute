@@ -24,7 +24,7 @@ export function openapiSpec(baseUrl: string) {
   };
   const LotInput = {
     type: "object",
-    required: ["material", "estimated_weight_kg"],
+    required: ["material", "estimated_weight_kg", "photo_urls"],
     properties: {
       material: Lot.properties.material,
       form: { type: "string", example: "profilé" },
@@ -36,6 +36,14 @@ export function openapiSpec(baseUrl: string) {
       packaging: { type: "string" },
       description: { type: "string" },
       external_ref: { type: "string", example: "ART-4521" },
+      photo_urls: {
+        type: "array",
+        minItems: 1,
+        maxItems: 8,
+        items: { type: "string", format: "uri" },
+        description: "1 à 8 URL HTTPS publiques (JPEG, PNG, WebP, HEIC ; 10 Mo max chacune). Les photos sont téléchargées, ré-encodées et leurs métadonnées supprimées ; aucune redirection n'est suivie.",
+        example: ["https://exemple.fr/photos/benne-12.jpg"],
+      },
       legal_qualification: Lot.properties.legal_qualification,
       publish: { type: "boolean", default: true },
     },

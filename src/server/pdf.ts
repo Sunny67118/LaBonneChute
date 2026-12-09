@@ -1,4 +1,5 @@
 import "server-only";
+import { BRAND_LOGO_PNG_BASE64, BRAND_LOGO_RATIO } from "./brand-logo";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 
 /** Petit moteur de mise en page PDF (pdf-lib, polices standard, sans dépendance native). */
@@ -31,6 +32,7 @@ export class PdfBuilder {
   readonly width = 595.28;
   readonly height = 841.89;
   private footerText = "";
+  private logo?: Awaited<ReturnType<PDFDocument["embedPng"]>>;
 
   static async create(footer: string) {
     const b = new PdfBuilder();
@@ -38,6 +40,7 @@ export class PdfBuilder {
     b.font = await b.doc.embedFont(StandardFonts.Helvetica);
     b.bold = await b.doc.embedFont(StandardFonts.HelveticaBold);
     b.footerText = footer;
+    b.logo = await b.doc.embedPng(Buffer.from(BRAND_LOGO_PNG_BASE64, "base64"));
     b.newPage();
     return b;
   }
@@ -45,8 +48,10 @@ export class PdfBuilder {
   newPage() {
     this.page = this.doc.addPage([this.width, this.height]);
     this.page.drawRectangle({ x: 0, y: this.height - 8, width: this.width, height: 8, color: GREEN });
-    this.page.drawText("La Bonne Chute", { x: this.margin, y: this.height - 40, size: 14, font: this.bold, color: DARK });
-    this.page.drawText(pdfSafe("Vos chutes valent plus."), { x: this.margin + 120, y: this.height - 40, size: 9, font: this.font, color: GREY });
+    // Logo officiel, proportions conservées (hauteur 30 pt), zone de protection d'au moins 8 pt.
+    const h = 30;
+    if (this.logo) this.page.drawImage(this.logo, { x: this.margin, y: this.height - 52, width: h / BRAND_LOGO_RATIO, height: h });
+    this.page.drawText(pdfSafe("Vos chutes valent plus."), { x: this.margin + h / BRAND_LOGO_RATIO + 12, y: this.height - 40, size: 9, font: this.font, color: GREY });
     this.page.drawText(pdfSafe(this.footerText), { x: this.margin, y: 25, size: 7, font: this.font, color: GREY });
     this.y = this.height - 75;
   }

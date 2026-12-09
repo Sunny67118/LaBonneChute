@@ -8,16 +8,24 @@ import { suggestPrice } from "@/server/pricing-service";
 import { lotTotalCents } from "@/lib/pricing";
 import { audit } from "@/server/notify";
 import { BusinessError } from "@/server/transactions";
+import { MAX_PHOTOS, MIN_PHOTOS } from "@/server/photos";
 
 export async function declareLotAction(fd: FormData) {
   const ctx = await requireOrg();
-  await runAction("/declarer", async () => {
+  await runAction("/app/vendre/declarer", async () => {
     if (!ctx.org.can_sell) throw new BusinessError("Profil vendeur requis.");
-    const photoPaths = (JSON.parse(str(fd, "photo_paths") || "[]") as string[]).filter((p) => p.startsWith(`lot-photos/${ctx.org.id}/`));
-    if (photoPaths.length === 0) throw new BusinessError("Photos obligatoires : ajoutez au moins une photo.");
+    let photoIds: string[] = [];
+    try {
+      photoIds = (JSON.parse(str(fd, "photo_ids") || "[]") as unknown[]).filter((x): x is string => typeof x === "string");
+    } catch {
+      /* champ altéré : traité comme vide */
+    }
+    if (photoIds.length < MIN_PHOTOS) throw new BusinessError("Photos obligatoires : ajoutez au moins une photo.");
+    if (photoIds.length > MAX_PHOTOS) throw new BusinessError(`${MAX_PHOTOS} photos maximum par lot.`);
     const prediction = JSON.parse(str(fd, "ai_prediction") || "null") as { confiance?: number } | null;
     const publish = str(fd, "publish") === "1";
-    const lot = await createLot(
+    const db0 = await getDb();
+    const lot = await db0.tx((q) => createLot(
       ctx.org.id,
       {
         material: str(fd, "material"),
@@ -33,8 +41,9 @@ export async function declareLotAction(fd: FormData) {
         pickup_address: str(fd, "pickup_address") || null,
         publish,
       },
-      { source: "photo", aiPrediction: prediction, aiConfidence: prediction?.confiance, userId: ctx.user.id, photoPaths },
-    );
+      { source: "photo", aiPrediction: prediction, aiConfidence: prediction?.confiance, userId: ctx.user.id, photoIds },
+      q,
+    ));
     // Journal d'amélioration : on garde la correction faite par l'usine (si consentement → prediction_id présent)
     const predictionId = str(fd, "prediction_id");
     if (predictionId) {
@@ -46,7 +55,7 @@ export async function declareLotAction(fd: FormData) {
         ctx.org.id,
       ]);
     }
-    return withOk(`/lots/${lot.id}`, publish ? "Lot publié ! Les acheteurs proches sont prévenus." : "Brouillon enregistré.");
+    return withOk(`/app/vendre/lots/${lot.id}`, publish ? "Lot publié ! Les acheteurs proches sont prévenus." : "Brouillon enregistré.");
   });
 }
 
@@ -63,7 +72,7 @@ async function ownLot(lotId: string, orgId: string) {
 export async function updateLotAction(fd: FormData) {
   const ctx = await requireOrg();
   const id = str(fd, "id");
-  await runAction(`/lots/${id}`, async () => {
+  await runAction(`/app/vendre/lots/${id}`, async () => {
     const lot = await ownLot(id, ctx.org.id);
     if (!["brouillon", "publie", "expire"].includes(lot.status)) throw new BusinessError("Ce lot ne peut plus être modifié (vente en cours).");
     const input = LotInputSchema.partial().parse({
@@ -77,7 +86,7 @@ export async function updateLotAction(fd: FormData) {
       condition: str(fd, "condition") || undefined,
     });
     const weight = input.estimated_weight_kg ?? Number(lot.estimated_weight_kg);
-    const sugg = await suggestPrice({ material: lot.material, form: lot.form, weightKg: weight, pricePerTonneCents: input.price_per_t_eur != null ? Math.round(input.price_per_t_eur * 100) : null, sellerPlan: ctx.org.plan, subscriptionStatus: ctx.org.subscription_status });
+    const sugg = await suggestPrice({ material: lot.material, form: lot.form, weightKg: weight, pricePerTonneCents: input.price_per_t_eur != null ? Math.round(input.price_per_t_eur * 100) : null, sellerOrgId: ctx.org.id });
     const price = sugg.pricePerTonneCents ?? 0;
     const db = await getDb();
     await db.query(
@@ -87,8 +96,8 @@ export async function updateLotAction(fd: FormData) {
       [id, input.title ?? null, weight, price, lotTotalCents(weight, price), input.description ?? null, input.dimensions ?? null, input.packaging ?? null, input.legal_qualification ?? null, input.condition ?? null],
     );
     await audit("lot.update", { userId: ctx.user.id, orgId: ctx.org.id, targetType: "lot", targetId: id });
-    revalidatePath(`/lots/${id}`);
-    return withOk(`/lots/${id}`, sugg.warning ? `Modifications enregistrées. ${sugg.warning}` : "Modifications enregistrées.");
+    revalidatePath(`/app/vendre/lots/${id}`);
+    return withOk(`/app/vendre/lots/${id}`, sugg.warning ? `Modifications enregistrées. ${sugg.warning}` : "Modifications enregistrées.");
   });
 }
 
@@ -96,12 +105,12 @@ export async function lotStatusAction(fd: FormData) {
   const ctx = await requireOrg();
   const id = str(fd, "id");
   const to = str(fd, "to");
-  await runAction(`/lots/${id}`, async () => {
+  await runAction(`/app/vendre/lots/${id}`, async () => {
     const lot = await ownLot(id, ctx.org.id);
     if (to === "publie") await publishLot(lot.id);
     else if (to === "annule" || to === "brouillon") await setLotStatus(lot.id, to);
     else throw new BusinessError("Action non autorisée.");
     await audit(`lot.${to}`, { userId: ctx.user.id, orgId: ctx.org.id, targetType: "lot", targetId: id });
-    return withOk(`/lots/${id}`, to === "publie" ? "Lot publié." : to === "annule" ? "Lot retiré." : "Lot repassé en brouillon.");
+    return withOk(`/app/vendre/lots/${id}`, to === "publie" ? "Lot publié." : to === "annule" ? "Lot retiré." : "Lot repassé en brouillon.");
   });
 }

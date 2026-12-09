@@ -23,8 +23,9 @@ export function toMessage(e: unknown): string {
   if (e instanceof ZodError) return e.issues.map((i) => `${i.path.join(".") || "champ"} : ${i.message}`).join(" ; ");
   if (e instanceof TransitionError) return "Cette action n'est plus possible dans l'état actuel.";
   if (e instanceof Error) {
-    if (/duplicate key|unique/i.test(e.message)) return "Cet élément existe déjà (doublon).";
-    if (e instanceof UserError || /[éèàç]/.test(e.message)) return e.message;
+    if (e instanceof UserError) return e.message;
+    if (/duplicate key|unique constraint|violates unique/i.test(e.message)) return "Cet élément existe déjà (doublon).";
+    if (/[éèàç]/.test(e.message)) return e.message;
     log.error("action.unexpected", { error: e.message });
     return "Une erreur inattendue est survenue. Réessayez ou contactez l'équipe.";
   }

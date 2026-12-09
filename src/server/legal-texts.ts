@@ -27,7 +27,7 @@ Le vendeur décrit honnêtement la matière (photos obligatoires, fiche descript
 Les volumes de chutes révèlent des informations sur la production. La Bonne Chute ne publie jamais de données nominatives agrégées et n'utilise les données transmises (y compris via API/ERP) que pour fournir le service.
 
 8. Reconnaissance photo
-Les photos peuvent être analysées par un service d'intelligence artificielle pour pré-remplir l'annonce. Avec votre accord, les prédictions et corrections sont conservées pour améliorer le service.
+Analyse des photos : pour pré-remplir l'annonce, les photos du lot (redimensionnées, sans métadonnées ni position GPS) et la précision éventuellement saisie sont envoyées à un prestataire d'analyse par intelligence artificielle — Google (API Gemini) par défaut, Anthropic (Claude) en secours. Aucune autre donnée n'est transmise (ni SIRET, ni nom, ni adresse, ni e-mail). La proposition est indicative : vous vérifiez chaque champ et la pesée réelle fait foi. Vous pouvez toujours remplir l'annonce à la main. Avec votre accord, les prédictions et vos corrections sont conservées pour mesurer et améliorer la précision.
 
 9. Qualification juridique
 La qualification « déchet » ou « sous-produit » d'une chute relève de la responsabilité du producteur et doit être confirmée par un juriste. Le bordereau de suivi Trackdéchets est facultatif pour les déchets non dangereux ; la tenue du registre chronologique est, elle, obligatoire pour le producteur.`,
@@ -40,7 +40,7 @@ Données traitées : identité et coordonnées professionnelles des utilisateurs
 Finalités : fourniture du service de place de marché, paiement sécurisé, génération des documents, sécurité, amélioration du service (prédictions IA, uniquement avec consentement).
 Bases légales : exécution du contrat, obligations légales (facturation, registre), intérêt légitime (sécurité), consentement (amélioration IA).
 Durées : compte actif + 3 ans ; documents comptables 10 ans ; registre des déchets au moins 3 ans.
-Destinataires : prestataires techniques (hébergement UE privilégié, paiement Stripe, e-mail, IA) liés par contrat (DPA).
+Destinataires : prestataires techniques (hébergement UE privilégié, paiement Stripe, e-mail) liés par contrat (DPA) ; analyse des photos de lots par Google (API Gemini), et Anthropic (Claude) en secours : seules les photos ré-encodées sans métadonnées et la précision saisie leur sont envoyées, jamais vos coordonnées. Ces prestataires peuvent traiter les données hors de l'Union européenne, dans le cadre de clauses contractuelles types.
 Vos droits : accès, rectification, effacement, portabilité, opposition. Export et suppression disponibles dans Paramètres → Mes données. Réclamation possible auprès de la CNIL.`,
   },
   {
@@ -74,7 +74,8 @@ Cibles ODD : 12.2, 12.5, 12.6.`,
 3. Paiements et facturation — base : obligation légale — durée : 10 ans.
 4. Registre des déchets — base : obligation légale du producteur — durée : au moins 3 ans.
 5. Messagerie et litiges — base : contrat / intérêt légitime — durée : 3 ans.
-6. Amélioration de la reconnaissance photo — base : consentement — durée : 2 ans.
+6. Analyse des photos par un prestataire d'IA (Google Gemini, Anthropic en secours) — base : exécution du contrat (pré-remplissage) — données : photos sans métadonnées + précision saisie — durée côté plateforme : journal technique 12 mois, cache d'analyse 30 jours.
+6 bis. Amélioration de la reconnaissance photo (prédictions et corrections) — base : consentement — durée : 2 ans.
 7. Prospection B2B (CRM) — base : intérêt légitime — durée : 3 ans après le dernier contact.`,
   },
 ];

@@ -21,8 +21,7 @@ export async function POST(req: NextRequest) {
     form: b.form,
     weightKg: b.weightKg,
     pricePerTonneCents: b.pricePerTonneEur != null ? Math.round(b.pricePerTonneEur * 100) : null,
-    sellerPlan: ctx.org.plan,
-    subscriptionStatus: ctx.org.subscription_status,
+    sellerOrgId: ctx.org.id,
   });
   return NextResponse.json(s);
 }

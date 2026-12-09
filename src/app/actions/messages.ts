@@ -27,7 +27,7 @@ export async function sendMessageAction(fd: FormData) {
     await db.query("insert into messages(lot_id, thread_buyer_org_id, sender_org_id, sender_user_id, body, original_body, masked, flagged) values ($1,$2,$3,$4,$5,$6,$7,$7)", [
       lotId, buyerOrg, ctx.org.id, ctx.user.id, m.text, m.masked ? body : null, m.masked,
     ]);
-    await notify(isSeller ? buyerOrg : lot.seller_org_id, { kind: "message", title: `Nouveau message — ${lot.title}`, body: m.text.slice(0, 200), link: isSeller ? `/catalogue/${lotId}` : `/lots/${lotId}?fil=${buyerOrg}` });
+    await notify(isSeller ? buyerOrg : lot.seller_org_id, { kind: "message", title: `Nouveau message — ${lot.title}`, body: m.text.slice(0, 200), link: `/app/messages?fil=${lotId}:${buyerOrg}`, scope: isSeller ? "buy" : "sell" });
     return back;
   });
 }

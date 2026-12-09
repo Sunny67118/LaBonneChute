@@ -4,12 +4,18 @@ import { notify } from "./notify";
 import { releasePayment, cancelPendingTransaction } from "./transactions";
 import { findEligibleBuyers, type LotRow } from "./lots";
 import { log } from "./log";
+import { applyDueSubscriptionChanges } from "./billing";
+import { purgeOrphanPhotos } from "./photos";
 import { materialLabel, weight } from "@/lib/format";
 
 /** Tâches planifiées (Vercel Cron → /api/cron, ou `npm run cron`). Idempotentes. */
 export async function runCron() {
   const db = await getDb();
-  const report = { autoReleased: 0, expired: 0, reminders: 0, digests: 0, cancelledPending: 0 };
+  const report = { autoReleased: 0, expired: 0, reminders: 0, digests: 0, cancelledPending: 0, orphanPhotos: 0, subscriptions: { downgrades: 0, trials: 0, graces: 0 } };
+
+  // 0. Abonnements : descentes arrivées à échéance, essais non convertis, impayés après la période de grâce
+  report.subscriptions = await applyDueSubscriptionChanges();
+  report.orphanPhotos = await purgeOrphanPhotos();
 
   // 1. Libération automatique des fonds après N jours ouvrés sans litige
   const due = await db.query<{ id: string }>(
@@ -38,7 +44,7 @@ export async function runCron() {
       kind: "lot.expiring",
       title: `Votre annonce expire bientôt : ${l.title}`,
       body: "Pas encore d'acheteur. Astuces : baissez un peu le prix (restez entre 40 et 60 % du neuf), ajoutez des photos nettes, précisez les dimensions.",
-      link: `/lots/${l.id}`,
+      link: `/app/vendre/lots/${l.id}`,
       email: true,
     });
     report.reminders++;
@@ -49,7 +55,7 @@ export async function runCron() {
     "update lots set status = 'expire', updated_at = now() where status = 'publie' and expires_at <= now() returning id, seller_org_id, title",
   );
   for (const l of expired) {
-    await notify(l.seller_org_id, { kind: "lot.expired", title: `Annonce expirée : ${l.title}`, body: "Vous pouvez la republier en un clic, éventuellement avec un prix ajusté.", link: `/lots/${l.id}` });
+    await notify(l.seller_org_id, { kind: "lot.expired", title: `Annonce expirée : ${l.title}`, body: "Vous pouvez la republier en un clic, éventuellement avec un prix ajusté.", link: `/app/vendre/lots/${l.id}` });
     report.expired++;
   }
 

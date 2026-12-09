@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
 export function secret() {
   const s = process.env.APP_SECRET;
@@ -27,4 +27,21 @@ export function humanRef(prefix: string) {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const rnd = Array.from(randomBytes(5), (b) => alphabet[b % alphabet.length]).join("");
   return `${prefix}-${ym}-${rnd}`;
+}
+
+/** Chiffrement symétrique AES-256-GCM (clé dérivée d'APP_SECRET) pour les secrets stockés en base (TOTP). */
+const encKey = () => createHash("sha256").update(`enc:${secret()}`).digest();
+
+export function encrypt(plain: string): string {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", encKey(), iv);
+  const data = Buffer.concat([c.update(plain, "utf8"), c.final()]);
+  return [iv, c.getAuthTag(), data].map((b) => b.toString("base64url")).join(".");
+}
+
+export function decrypt(payload: string): string {
+  const [iv, tag, data] = payload.split(".").map((p) => Buffer.from(p, "base64url"));
+  const d = createDecipheriv("aes-256-gcm", encKey(), iv);
+  d.setAuthTag(tag);
+  return Buffer.concat([d.update(data), d.final()]).toString("utf8");
 }

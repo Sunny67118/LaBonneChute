@@ -50,3 +50,25 @@ next-env.d.ts
 /playwright/.cache/
 *.pem
 *.key
+tests/e2e/zz-shots.spec.ts
+tests/e2e/zz-*.spec.ts
+
+# Sécurité : jamais de secret, de sauvegarde ni d'export de données dans Git
+*.p12
+*.pfx
+*.crt
+id_rsa*
+*.keystore
+service-account*.json
+*credentials*.json
+*.dump
+*.sql.gz
+*.backup
+*.bak
+/backups/
+/exports/
+/dumps/
+*.sqlite
+*.db
+.gitleaks-report*.json
+/seed/photos/_originals/

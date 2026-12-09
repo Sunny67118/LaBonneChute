@@ -3,7 +3,7 @@ import { getDb } from "@/server/db";
 import { findEligibleBuyers, type LotRow } from "@/server/lots";
 import { Badge, Button, Card, EmptyState, Flash, Input, PageHeader, Select } from "@/components/ui";
 import { dateFr, eur, materialLabel, num, weight } from "@/lib/format";
-import { matchingContactAction } from "../../actions/admin";
+import { matchingContactAction } from "@/app/actions/admin";
 
 /** Matching assisté (phase pilote) : lots publiés sans acheteur, acheteurs ciblables, journal des contacts. */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
@@ -32,7 +32,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     <div className="flex flex-col gap-4">
       <PageHeader title="Matching assisté" subtitle="Lots publiés sans acheteur (les plus anciens d'abord). Notifiez ou appelez des acheteurs ciblés ; chaque contact est journalisé." />
       <Flash sp={sp} />
-      {enriched.length === 0 && <EmptyState title="Tous les lots ont trouvé preneur 🎉" />}
+      {enriched.length === 0 && <EmptyState title="Tous les lots ont trouvé preneur" />}
       {enriched.map(({ l, alerts, others, log }) => (
         <Card key={l.id}>
           <div className="flex flex-wrap items-center gap-2">

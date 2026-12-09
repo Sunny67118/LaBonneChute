@@ -1,4 +1,5 @@
 import "server-only";
+import { assertAllowedHost } from "./net-guard";
 import { log } from "./log";
 
 /**
@@ -41,6 +42,7 @@ export async function lookupSiret(siret: string): Promise<CompanyInfo | null> {
   const s = siret.replace(/\s/g, "");
   if (process.env.DISABLE_PUBLIC_APIS === "true") return null;
   try {
+    assertAllowedHost("https://recherche-entreprises.api.gouv.fr/");
     const res = await fetch(`https://recherche-entreprises.api.gouv.fr/search?q=${s}&page=1&per_page=1`, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return null;
     const data = (await res.json()) as {
@@ -75,6 +77,7 @@ export async function lookupSiret(siret: string): Promise<CompanyInfo | null> {
 export async function geocode(address: string): Promise<{ lat: number; lng: number; label: string; city: string; postcode: string } | null> {
   if (!address.trim() || process.env.DISABLE_PUBLIC_APIS === "true") return null;
   try {
+    assertAllowedHost("https://api-adresse.data.gouv.fr/");
     const res = await fetch(`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(address)}&limit=1`, { signal: AbortSignal.timeout(5000) });
     if (!res.ok) return null;
     const data = (await res.json()) as { features?: { geometry: { coordinates: [number, number] }; properties: { label: string; city: string; postcode: string } }[] };

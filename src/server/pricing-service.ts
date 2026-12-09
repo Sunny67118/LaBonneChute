@@ -1,6 +1,7 @@
 import "server-only";
 import { getDb, type Queryable } from "./db";
-import { getFeeRates, getPriceBounds } from "./settings";
+import { getPriceBounds } from "./settings";
+import { getEntitlements } from "./entitlements";
 import {
   compareWithRecycler,
   lotTotalCents,
@@ -10,7 +11,6 @@ import {
   type PlanCode,
   type ReferencePrice,
 } from "@/lib/pricing";
-import { effectivePlan } from "@/lib/entitlements";
 
 export interface RefPriceRow {
   id: string;
@@ -56,6 +56,8 @@ export interface PriceSuggestion {
   referenceStatus: string | null;
   sellerCommissionRate: number;
   buyerFeeRate: number;
+  /** Formule dont les droits s'appliquent */
+  plan: PlanCode;
   comparison: ReturnType<typeof compareWithRecycler> | null;
   /** Prix du neuf (milieu de fourchette) en centimes/t — base du coefficient */
   coefficientBase: number | null;
@@ -63,14 +65,14 @@ export interface PriceSuggestion {
 
 /** Suggestion de prix + comparaison en direct « ferrailleur vs La Bonne Chute ». */
 export async function suggestPrice(
-  input: { material: string; form?: string | null; weightKg: number; pricePerTonneCents?: number | null; sellerPlan: PlanCode; subscriptionStatus?: string },
+  input: { material: string; form?: string | null; weightKg: number; pricePerTonneCents?: number | null; sellerOrgId: string },
   q?: Queryable,
 ): Promise<PriceSuggestion> {
   const refRow = await getReferencePrice(input.material, input.form, q);
   const ref = toReference(refRow);
   const bounds = await getPriceBounds(q);
-  const plan = effectivePlan({ plan: input.sellerPlan, subscription_status: input.subscriptionStatus });
-  const rates = await getFeeRates(plan, q);
+  // Droits ACTUELS du vendeur, relus en base : le net affiché suit immédiatement un changement de formule.
+  const rates = await getEntitlements(input.sellerOrgId, q);
   const suggested = suggestPricePerTonneCents(ref, bounds);
   const price = input.pricePerTonneCents ?? suggested;
   const tonnes = input.weightKg / 1000;
@@ -87,6 +89,7 @@ export async function suggestPrice(
     referenceWarning: ref.warning ?? null,
     referenceStatus: refRow?.status ?? null,
     sellerCommissionRate: rates.sellerCommissionRate,
+    plan: rates.plan,
     buyerFeeRate: rates.buyerFeeRate,
     comparison,
     coefficientBase: midpoint(ref.newPriceMinEurT, ref.newPriceMaxEurT) == null ? null : midpoint(ref.newPriceMinEurT, ref.newPriceMaxEurT)! * 100,

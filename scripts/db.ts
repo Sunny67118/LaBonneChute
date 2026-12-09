@@ -23,7 +23,7 @@ async function main() {
     if (n && n.n > 0) console.log("Base déjà peuplée : seed ignoré (utilisez db:reset en local).");
     else {
       await seed(db);
-      console.log("Données de démonstration insérées. Comptes : vendeur@demo / acheteur@demo / admin@demo — mot de passe demo1234");
+      console.log("Données de démonstration insérées. Comptes : vendeur@demo / acheteur@demo / mixte@demo / admin@demo — mot de passe demo1234");
     }
   }
   console.log("OK");

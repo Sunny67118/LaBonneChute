@@ -1,7 +1,9 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { getDb } from "@/server/db";
-import { requireAdmin } from "@/server/auth";
+import { requireAdmin, requireRecentAuth } from "@/server/auth";
+import { adminForcePlan } from "@/server/billing";
+import type { PlanCode } from "@/lib/pricing";
 import { runAction, str, withOk } from "@/server/action-utils";
 import { audit, notify } from "@/server/notify";
 import { releasePayment, resolveDispute, BusinessError } from "@/server/transactions";
@@ -13,6 +15,7 @@ export async function adminOrgAction(fd: FormData) {
   const ctx = await requireAdmin();
   const id = str(fd, "id");
   const op = str(fd, "op");
+  if (op === "suspend" || op === "reject") requireRecentAuth(ctx, "/admin/organisations");
   await runAction("/admin/organisations", async () => {
     const db = await getDb();
     const sets: Record<string, string> = {
@@ -23,7 +26,7 @@ export async function adminOrgAction(fd: FormData) {
     };
     if (!sets[op]) throw new BusinessError("Action inconnue");
     await db.query(`update organizations set ${sets[op]}, updated_at = now() where id = $1`, [id]);
-    if (op === "verify") await notify(id, { kind: "org.verified", title: "Votre entreprise est vérifiée ✓", body: "Le badge « vendeur vérifié » apparaît sur vos annonces.", email: true });
+    if (op === "verify") await notify(id, { kind: "org.verified", title: "Votre entreprise est vérifiée", body: "Le badge « vendeur vérifié » apparaît sur vos annonces.", email: true });
     if (op === "suspend") await db.query("update lots set status = 'annule' where seller_org_id = $1 and status = 'publie'", [id]);
     await audit(`admin.org.${op}`, { userId: ctx.user.id, orgId: id, targetType: "organization", targetId: id });
     return withOk("/admin/organisations", "Organisation mise à jour.");
@@ -33,6 +36,7 @@ export async function adminOrgAction(fd: FormData) {
 export async function adminReleaseAction(fd: FormData) {
   const ctx = await requireAdmin();
   const id = str(fd, "id");
+  requireRecentAuth(ctx, "/admin/transactions");
   await runAction("/admin/transactions", async () => {
     const r = await releasePayment(id, { force: str(fd, "force") === "1", byAdmin: ctx.user.id });
     if (!r.released) throw new BusinessError(r.reason ?? "Libération impossible");
@@ -42,6 +46,7 @@ export async function adminReleaseAction(fd: FormData) {
 
 export async function resolveDisputeAction(fd: FormData) {
   const ctx = await requireAdmin();
+  requireRecentAuth(ctx, "/admin/litiges");
   await runAction("/admin/litiges", async () => {
     const outcome = str(fd, "outcome") as "remboursement" | "partiel" | "liberation";
     if (!["remboursement", "partiel", "liberation"].includes(outcome)) throw new BusinessError("Décision invalide");
@@ -185,5 +190,17 @@ export async function legalTextAction(fd: FormData) {
     await db.query("update legal_texts set title = $2, body = $3, updated_at = now() where slug = $1", [str(fd, "slug"), str(fd, "title"), str(fd, "body")]);
     await audit("admin.legal_text.update", { userId: ctx.user.id, targetId: str(fd, "slug") });
     return withOk("/admin/textes", "Texte enregistré.");
+  });
+}
+
+/** Forcer une formule (essai, geste commercial) : motif obligatoire, journalisé. */
+export async function adminForcePlanAction(fd: FormData) {
+  const ctx = await requireAdmin();
+  requireRecentAuth(ctx, "/admin/organisations");
+  await runAction("/admin/organisations", async () => {
+    const plan = str(fd, "plan") as PlanCode;
+    if (!["essentiel", "volume", "connecte"].includes(plan)) throw new BusinessError("Formule inconnue");
+    await adminForcePlan(str(fd, "id"), plan, { adminId: ctx.user.id, reason: str(fd, "reason"), trialDays: Number(str(fd, "trial_days") || 0) });
+    return withOk("/admin/organisations", "Formule appliquée.");
   });
 }

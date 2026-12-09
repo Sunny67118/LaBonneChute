@@ -1,6 +1,6 @@
 // Service worker minimal (PWA installable) : mise en cache de la coquille, réseau d'abord pour les données.
-const CACHE = "lbc-v1";
-const SHELL = ["/", "/brand/logo_la_bonne_chute.svg", "/manifest.webmanifest", "/hors-ligne"];
+const CACHE = "lbc-v2";
+const SHELL = ["/", "/brand/logo_la_bonne_chute.svg", "/brand/logo_la_bonne_chute_white.svg", "/icons/icon-192.png", "/manifest.webmanifest", "/hors-ligne"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });

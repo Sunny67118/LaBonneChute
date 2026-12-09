@@ -1,7 +1,8 @@
 import "server-only";
 import { getDb, type Queryable } from "./db";
 import { humanRef } from "./crypto";
-import { getFeeRates, getNumber } from "./settings";
+import { getNumber } from "./settings";
+import { getEntitlements } from "./entitlements";
 import { getCarrierProvider } from "./carriers";
 import { generateTransactionDocuments, regenerateCessionWithActualWeight } from "./documents";
 import { audit, notify } from "./notify";
@@ -11,7 +12,6 @@ import { UserError } from "@/lib/errors";
 import { appUrl, getStripe } from "./stripe";
 import { log } from "./log";
 import { computeFees } from "@/lib/pricing";
-import { effectivePlan } from "@/lib/entitlements";
 import { addBusinessDays, assertLotTransition, assertTxTransition, canReleasePayment, type LotStatus, type TxStatus } from "@/lib/lot-status";
 import { haversineKm } from "@/lib/geo";
 import { eur } from "@/lib/format";
@@ -101,18 +101,16 @@ export async function startPurchase(input: { lotId: string; buyerOrgId: string; 
       [input.buyerOrgId],
     );
     if (!buyer?.can_buy || buyer.status !== "active") throw new BusinessError("Votre organisation n'est pas habilitée à acheter.");
-    const seller = await q.one<{ plan: "essentiel" | "volume" | "connecte"; subscription_status: string }>(
-      "select plan, subscription_status from organizations where id = $1",
-      [lot.seller_org_id],
-    );
-    const plan = effectivePlan({ plan: seller!.plan, subscription_status: seller!.subscription_status });
-    const fees = computeFees(Number(lot.total_price_cents), await getFeeRates(plan, q), quote?.costCents ?? 0);
+    // Conditions figées à la commande : droits ACTUELS du vendeur (relus en base), puis snapshot dans la transaction.
+    const ent = await getEntitlements(lot.seller_org_id, q);
+    const plan = ent.plan;
+    const fees = computeFees(Number(lot.total_price_cents), ent, quote?.costCents ?? 0);
     const distance = buyer.lat != null && buyer.lng != null ? haversineKm(lot.lat, lot.lng, buyer.lat, buyer.lng) : null;
     const row = await q.one<TxRow>(
       `insert into transactions(reference, lot_id, seller_org_id, buyer_org_id, lot_price_cents, buyer_fee_cents, seller_commission_cents,
         seller_net_cents, platform_revenue_cents, payment_fee_cents, delivery_cost_cents, buyer_total_cents, seller_plan, logistics,
-        pickup_slot, payment_mode, distance_km)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) returning *`,
+        pickup_slot, payment_mode, distance_km, commission_rate_bps, buyer_fee_bps, plan_at_purchase, entitlements_snapshot)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$13,$20) returning *`,
       [
         humanRef("TX"),
         lot.id,
@@ -131,6 +129,9 @@ export async function startPurchase(input: { lotId: string; buyerOrgId: string; 
         input.pickupSlot || null,
         stripe ? "stripe" : "simule",
         distance,
+        Math.round(ent.sellerCommissionRate * 10000),
+        Math.round(ent.buyerFeeRate * 10000),
+        JSON.stringify(ent),
       ],
     );
     await moveLot(q, lot.id, "reserve");
@@ -146,7 +147,7 @@ export async function startPurchase(input: { lotId: string; buyerOrgId: string; 
     return { ...row!, lotTitle: lot.title };
   });
 
-  if (!stripe) return { tx, url: `/paiement/${tx.id}` };
+  if (!stripe) return { tx, url: `/app/acheter/paiement/${tx.id}` };
   const session = await stripe.checkout.sessions.create({
     mode: "payment",
     locale: "fr",
@@ -194,8 +195,8 @@ export async function markPaid(txId: string, opts: { paymentIntentId?: string | 
       }
     }
     await generateTransactionDocuments(txId, q);
-    await notify(tx.seller_org_id, { kind: "lot.sold", title: "Votre lot est vendu et payé", body: `Paiement sécurisé reçu (${eur(tx.lot_price_cents)}). Les fonds seront libérés à la confirmation de réception. Les documents sont prêts.`, link: `/ventes/${tx.id}`, email: true }, q);
-    await notify(tx.buyer_org_id, { kind: "tx.paid", title: "Paiement confirmé", body: "Les coordonnées complètes du vendeur sont maintenant visibles. Organisez l'enlèvement ou suivez la livraison.", link: `/achats/${tx.id}`, email: true }, q);
+    await notify(tx.seller_org_id, { kind: "lot.sold", title: "Votre lot est vendu et payé", body: `Paiement sécurisé reçu (${eur(tx.lot_price_cents)}). Les fonds seront libérés à la confirmation de réception. Les documents sont prêts.`, link: `/app/vendre/ventes/${tx.id}`, email: true }, q);
+    await notify(tx.buyer_org_id, { kind: "tx.paid", title: "Paiement confirmé", body: "Les coordonnées complètes du vendeur sont maintenant visibles. Organisez l'enlèvement ou suivez la livraison.", link: `/app/acheter/achats/${tx.id}`, email: true }, q);
     await audit("transaction.paid", { orgId: tx.buyer_org_id, targetType: "transaction", targetId: tx.id, details: { mode: tx.payment_mode }, q });
     return { tx: (await q.one<TxRow>("select * from transactions where id = $1", [txId]))!, alreadyPaid: false };
   });
@@ -269,8 +270,8 @@ export async function releasePayment(txId: string, opts: { force?: boolean; byAd
     }
     await moveTx(q, txId, "libere", ", released_at = now(), stripe_transfer_id = $3", [transferId]);
     await moveLot(q, cur.lot_id, "cloture");
-    await notify(cur.seller_org_id, { kind: "payment.released", title: "Paiement libéré", body: `${eur(cur.seller_net_cents)} ${cur.payment_mode === "stripe" ? "virés sur votre compte" : "(paiement simulé)"}. Votre certificat d'impact est mis à jour.`, link: `/ventes/${cur.id}`, email: true }, q);
-    await notify(cur.buyer_org_id, { kind: "tx.closed", title: "Transaction terminée", body: "Merci ! Pensez à noter le vendeur.", link: `/achats/${cur.id}` }, q);
+    await notify(cur.seller_org_id, { kind: "payment.released", title: "Paiement libéré", body: `${eur(cur.seller_net_cents)} ${cur.payment_mode === "stripe" ? "virés sur votre compte" : "(paiement simulé)"}. Votre certificat d'impact est mis à jour.`, link: `/app/vendre/ventes/${cur.id}`, email: true }, q);
+    await notify(cur.buyer_org_id, { kind: "tx.closed", title: "Transaction terminée", body: "Merci ! Pensez à noter le vendeur.", link: `/app/acheter/achats/${cur.id}` }, q);
     await audit("transaction.released", { userId: opts.byAdmin ?? null, orgId: cur.seller_org_id, targetType: "transaction", targetId: cur.id, details: { auto: !cur.received_at, force: Boolean(opts.force) }, q });
   });
   await emitWebhook(tx.seller_org_id, "payment.released", { transaction_id: tx.id, reference: tx.reference, amount_cents: Number(tx.seller_net_cents) }).catch(() => undefined);
@@ -302,7 +303,7 @@ export async function openDispute(input: { txId: string; orgId: string; userId: 
       input.photos,
     ]);
     const other = cur.buyer_org_id === input.orgId ? cur.seller_org_id : cur.buyer_org_id;
-    await notify(other, { kind: "dispute.opened", title: "Un litige a été ouvert", body: `Motif : ${input.reason}. Le paiement reste bloqué ; l'équipe La Bonne Chute va arbitrer.`, link: cur.buyer_org_id === input.orgId ? `/ventes/${cur.id}` : `/achats/${cur.id}`, email: true }, q);
+    await notify(other, { kind: "dispute.opened", title: "Un litige a été ouvert", body: `Motif : ${input.reason}. Le paiement reste bloqué ; l'équipe La Bonne Chute va arbitrer.`, link: cur.buyer_org_id === input.orgId ? `/app/vendre/ventes/${cur.id}` : `/app/acheter/achats/${cur.id}`, email: true }, q);
     await audit("dispute.open", { userId: input.userId, orgId: input.orgId, targetType: "dispute", targetId: d!.id, q });
     return d!.id;
   });
@@ -338,7 +339,7 @@ export async function resolveDispute(input: { disputeId: string; adminUserId: st
       await q.query("update disputes set status = 'resolu_partiel', refund_cents = $2, resolution_note = $3, resolved_at = now(), updated_at = now() where id = $1", [d.id, refund, input.note]);
     }
     for (const org of [tx.buyer_org_id, tx.seller_org_id])
-      await notify(org, { kind: "dispute.resolved", title: "Litige arbitré", body: `${input.note} — Remboursement : ${eur(refund)}.`, link: org === tx.buyer_org_id ? `/achats/${tx.id}` : `/ventes/${tx.id}`, email: true }, q);
+      await notify(org, { kind: "dispute.resolved", title: "Litige arbitré", body: `${input.note} — Remboursement : ${eur(refund)}.`, link: org === tx.buyer_org_id ? `/app/acheter/achats/${tx.id}` : `/app/vendre/ventes/${tx.id}`, email: true }, q);
     await audit("dispute.resolve", { userId: input.adminUserId, targetType: "dispute", targetId: d.id, details: { outcome: input.outcome, refund }, q });
   });
   if (input.outcome === "partiel" && tx.payment_mode === "stripe") {

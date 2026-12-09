@@ -48,3 +48,101 @@ Décisions prises sans validation préalable, comme demandé par le cahier des c
 | M11 | API v1 par clé (`lbc_live_…`, stockée hachée), réservée à la formule Connecté. Webhooks sortants signés `X-LBC-Signature`. | Formule Connecté. Le choix d'ERP prioritaire reste ouvert (voir ROADMAP). |
 | M12 | Interface en français, code en anglais. Montants en centimes, poids en kg. | Cahier des charges. |
 | M13 | Seed : 27 entreprises **fictives** suffixées « (démo) », SIRET fictifs commençant par `00000`, villes alsaciennes réelles. | Pas de vraie raison sociale ni de donnée personnelle. |
+
+## Complément n°2 (décembre 2026)
+
+### C0 — Commission inchangée après passage Essentiel → Volume : analyse de cause
+- **Reproduction.** Un test (`tests/integration/subscription-fees.test.ts`) a été écrit d'abord.
+  - En **paiement simulé**, pour une organisation neuve, le calcul serveur était déjà correct : la commission passait à 0 %. Vérifié aussi dans l'interface : fiche lot de 502 € nets (6 %) à 534 € nets (0 %).
+- **Causes réelles trouvées dans le code :**
+  1. **(a/f) Mode Stripe :**
+     - le webhook `customer.subscription.updated` ne mettait à jour que le *statut*, jamais la *formule* : une montée faite via Stripe (portail, changement de prix) laissait `organizations.plan` à l'ancienne valeur, donc la commission restait à 6 % ;
+     - `invoice.paid` et `invoice.payment_failed` n'étaient pas traités ;
+     - les webhooks n'étaient pas idempotents.
+  2. **(b) Changement de formule avec un abonnement existant :** il créait une *nouvelle* session Checkout, donc un second abonnement, au lieu de modifier l'abonnement en cours.
+  3. **(e) Calcul dupliqué :** quatre implémentations (`effectivePlan` + `getFeeRates`) dans la fiche lot, la suggestion de prix, la création de transaction et le seed. Le seed testait `status === 'active'` sans tenir compte de l'essai.
+  4. **(c) Essai simulé :** il n'expirait jamais.
+  5. **Perception :** le **frais de service acheteur (6 %)** reste dû quelle que soit la formule. Il était libellé « Frais de service » sans préciser qui le paie, ce qui peut se lire comme un bug.
+- **Correction à la racine :**
+  - `getEntitlements(org)` (`src/server/entitlements.ts`, logique pure dans `src/lib/entitlements.ts`) et `computeFees(montant, droits)` sont désormais les seuls points de calcul. Les taux viennent de `plans` et `settings`.
+  - Les lots ne stockent aucun frais dérivé. Le net vendeur est recalculé à l'affichage.
+  - La transaction fige `commission_rate_bps`, `buyer_fee_bps`, `plan_at_purchase` et `entitlements_snapshot`.
+  - Libellés distincts : « Commission vendeur » et « Frais de service acheteur ».
+- **Frais de paiement (~1 %) :** suivi interne seulement (`payment_fee_cents`). Il n'est jamais montré au vendeur ; il est visible dans l'admin.
+
+### C2 — Choix d'implémentation
+- **Descente Volume ← Connecté avec Stripe :** la date d'effet est stockée en base (`pending_plan`, `pending_plan_effective_at`). Le cron applique ensuite le changement de prix Stripe sans prorata. Pas de *Subscription Schedules* : c'est plus simple et testable sans Stripe. Une descente vers Essentiel utilise `cancel_at_period_end`.
+- **Droits calculés à la volée** avec la date courante : une échéance (descente, fin d'essai, fin de grâce) s'applique même si le cron n'est pas encore passé. Le cron ne fait que matérialiser l'échéance et envoyer les e-mails.
+- **Temps réel sans Supabase Realtime** (base Neon ou PGlite) : la version `organizations.entitlements_version` est incrémentée à chaque changement. Les onglets du même navigateur sont prévenus par `BroadcastChannel`. Les autres sessions vérifient au retour au premier plan et toutes les 30 s, puis lancent `router.refresh()`.
+- **Mode d'ajout mémorisé :** `users.last_entry_mode`. `/app/vendre/import` redirige vers l'onglet Excel de « Déclarer ».
+- **Secret de webhook sortant :** il n'est plus affiché en permanence. Il est montré une seule fois à la création, comme les clés API.
+
+### I2 — Durcissement : choix
+- **CSP :**
+  - un nonce par requête, posé par `src/proxy.ts` ; `script-src 'self' 'nonce-…' 'strict-dynamic'`, sans `unsafe-inline` ;
+  - `style-src` garde `'unsafe-inline'` : une cinquantaine d'attributs `style` (largeurs de jauges, graphiques) ne peuvent pas porter de nonce ;
+  - toutes les pages sont déjà rendues dynamiquement, donc le nonce n'a pas de coût supplémentaire.
+- **TOTP administrateur :** obligatoire, sauf en `DEMO_MODE=true`, pour ne pas bloquer `admin@demo` pendant la phase de démonstration (consigne : ne rien changer aux comptes de démo). Un bandeau le rappelle et la checklist de mise en production l'exige.
+- **Mot de passe de démo :** `demo1234` (8 caractères) reste accepté à la connexion. La règle des 12 caractères et le contrôle HIBP s'appliquent aux nouveaux mots de passe (inscription, changement).
+- **Réauthentification** (10 min) sur :
+  - le changement ou l'annulation de formule ;
+  - la création ou révocation de clé API ;
+  - l'export RGPD ;
+  - l'activation ou la désactivation du TOTP ;
+  - les actions admin destructrices : suspendre ou rejeter une organisation, libérer un paiement, arbitrer un litige, forcer une formule.
+
+  Une connexion vaut réauthentification.
+- **Page « Sécurité du compte » :** `/compte/securite`, hors de `/app`, pour qu'un administrateur sans organisation n'entre pas dans une boucle de redirection.
+- **Temps réel :** pas de Supabase Realtime (base Neon). Voir C3 pour le mécanisme retenu.
+
+## D — Logo officiel partout (complément n°2)
+- Source unique : `public/brand` (fichiers fournis). Tous les dérivés (icônes PWA 192/512/maskable, apple-touch, favicon, image Open Graph/Twitter 1200×630, bannière e-mail 480 px, logo PDF embarqué en base64) sont produits par `scripts/brand-assets.mjs` avec sharp — redimensionnement « contain », jamais d'étirement.
+- Variante blanche : `logo_la_bonne_chute_white.svg` est le même tracé que le logo noir, seul `fill` passe de #000 à #fff (pas de recoloration arbitraire : c'est l'inversion attendue pour fond sombre). Les icônes réutilisent ce tracé blanc sur fond noir, ce qui reproduit la tuile officielle sans liseré d'anticrénelage.
+- Choix de variante en CSS (`.brand-light` / `.brand-dark` selon `data-theme`, y compris « system » via `prefers-color-scheme`) : aucun scintillement, aucun JS.
+- E-mails : image hébergée (`/brand/email-banner.png`, URL absolue) — les clients mail bloquent souvent les SVG et les data-URI. PDF : PNG embarqué, pas d'appel réseau.
+- `/design/marque` : page interne non indexée qui rappelle les règles (zone de protection, taille minimale, interdits).
+
+## F + A — Photos multiples et chaîne d'images (complément n°2)
+- **Téléversement photo par photo** (`POST /api/photos`) plutôt qu'un envoi groupé : barre de progression par photo, reprise d'une photo en échec sans tout renvoyer, et chaque requête reste sous les limites de corps de requête de Vercel. Une photo est d'abord « en attente » (`lot_id` nul, rattachée à l'organisation), puis rattachée au lot à la publication, dans la même transaction que la création du lot. Les photos jamais rattachées sont purgées après 7 jours (cron).
+- **Règle 1 à 8** appliquée à trois niveaux : interface (bouton Analyser désactivé, 9e photo refusée), action serveur, et `createLot` / `publishLot` (donc API et Excel). Un lot en ligne ne peut pas perdre sa dernière photo. Exception assumée : une ligne Excel sans photo n'est pas rejetée mais importée en brouillon (ne pas perdre le travail de l'utilisateur).
+- **Chaîne serveur (sharp)** : signature binaire → HEIC converti → orientation EXIF appliquée **avant** le ré-encodage (qui supprime EXIF/GPS/XMP) → variantes 400/800/1600 en WebP et AVIF + vignette floue 16 px en data URI + SHA-256 de la variante 1600 (clé du cache d'analyse IA). Limite de 50 Mpx contre les bombes de décompression. La photo d'origine n'est **pas** conservée (minimisation : elle contient souvent la position GPS de l'usine).
+- **Compression côté navigateur** (canvas, 2560 px, JPEG 85 %) au-delà de 1,5 Mo : envoi rapide en 4G d'atelier ; le ré-encodage serveur reste la seule garantie.
+- **Rotation** : nouvelles clés de stockage à chaque rotation, pour qu'aucune URL en cache ne montre l'ancienne orientation.
+- **URL signées arrondies à l'heure** : même URL pendant une heure → cache navigateur efficace (`private, immutable`), sans rendre les fichiers publics.
+- **Photos de démonstration** : illustrations procédurales (voir LIMITES §4), stockées une seule fois et partagées entre les lots du jeu d'essai ; la suppression vérifie qu'aucun autre lot ne référence le fichier. Cache disque des images traitées (dossier temporaire) pour garder les tests rapides.
+
+## H — Analyse des photos par Gemini (complément n°2)
+- **Choix du modèle vérifié, pas supposé** : liste des modèles obtenue par l'API officielle `ListModels` avec la clé du projet, puis appel réel `generateContent` avec sortie JSON contrainte. `gemini-3.5-flash` répond (≈ 3 à 10 s) ; `gemini-3.8-flash` renvoyait 503 « high demand ». Défaut `gemini-3.5-flash`, repli `gemini-flash-latest`, les deux configurables.
+- **REST plutôt que SDK** pour Gemini : une seule requête `generateContent` (`systemInstruction`, `inline_data` WebP, `generationConfig.responseMimeType` + `responseJsonSchema`, `thinkingConfig.thinkingLevel`), pas de dépendance supplémentaire, contrôle fin du délai et des nouvelles tentatives. Clé dans l'en-tête `x-goog-api-key`, jamais dans l'URL.
+- **Une interface, trois adaptateurs** : `analyzeLotPhotos(photos, context)` → Gemini → Claude (si sa clé existe) → saisie manuelle. `AI_PROVIDER` choisit le premier ; `none` désactive.
+- **Confiance par champ** : chaque champ a sa valeur et sa confiance ; l'interface surligne champ par champ. Confiance globale = moyenne pondérée (matière 40 %, poids 30 %, forme 20 %, état 10 %), plafonnée à 0,3 si la matière est inconnue.
+- **Poids sans repère = pas de poids** : le prompt impose min/max nuls sans repère d'échelle ; le vendeur saisit alors le poids (champ vide, pas une valeur inventée).
+- **Sortie non fiable** : schéma JSON strict côté fournisseur + Zod côté serveur (bornes, énumérations, cadres dans [0,1], textes sans HTML ni lien, longueurs plafonnées). Le contexte saisi est nettoyé et présenté au modèle comme « donnée non vérifiée, pas une instruction ».
+- **Cache par empreinte** (SHA-256 des variantes 1600 px + contexte + version du prompt + organisation), 30 jours : relancer avec les mêmes photos ne coûte rien ; ajouter ou retirer une photo relance une seule analyse sur le nouveau jeu.
+- **Sélection des photos** : au plus 6, en écartant d'abord les photos signalées sombres ou floues, ordre du vendeur conservé.
+- **Limites** par organisation (jour, mois) et globales, comptées sur le journal `ai_calls` (les réponses du cache et les tests admin ne comptent pas).
+- **Délai global de 25 s** partagé entre tentatives et modèle de repli ; au-delà, pas d'enchaînement sur un autre fournisseur (l'utilisateur attendrait trop).
+
+## G — QR « Ouvrir sur mon téléphone » (complément n°2)
+- QR généré côté serveur (`qrcode`, aucun service tiers), correction H, marge de 4 modules, logo central à 16 % (testé : décodage identique avec et sans logo).
+- URL = accueil canonique dérivée de `NEXT_PUBLIC_APP_URL`, forcée en HTTPS, sans paramètre ni fragment.
+- Encart visible uniquement sur grand écran (`lg:`), inutile sur un téléphone.
+- **QR d'atelier sans jeton** : l'ancien QR imprimable contenait `qr_token` et révélait le nom de l'atelier à quiconque le scannait. Il pointe désormais vers `/app/vendre/declarer` (connexion obligatoire, chacun avec son compte) ; les anciens QR imprimés redirigent au même endroit sans lire le jeton. Le bouton « Régénérer » est supprimé. La colonne `qr_token` reste en base (inutilisée) pour ne pas casser les migrations.
+- PWA : manifest avec icônes 192/512/maskable ; aide à l'installation sur mobile (bouton natif Android, explication en 2 étapes pour Safari iOS, masquable).
+
+## E — Espace admin : menu, thème, inactivité (complément n°2)
+- Menu profil du back-office identique dans l'esprit à celui de `/app` : identité et rôle, thème, sécurité, « Quitter l'administration » (→ `/app`), « Se déconnecter » (session supprimée en base, cookies effacés, retour `/connexion`), « Se déconnecter de tous les appareils ».
+- **Thème = un seul réglage par utilisateur** (`users.theme`), commun à `/app` et `/admin`. Le choix s'applique immédiatement (`data-theme`), puis est enregistré en base et en cookie. À la connexion sur un nouvel appareil, le cookie est recréé depuis la base. Le rendu serveur lit le cookie : aucun scintillement au chargement ; « Système » suit `prefers-color-scheme` en CSS.
+- **Inactivité admin (30 min)** : appliquée par le serveur (`sessions.last_seen_at`) ; l'interface prévient 5 min avant avec un compte à rebours, « Rester connecté » prolonge la session (`/api/me/ping`), sinon déconnexion. L'activité dans la page (clic, clavier, défilement) prolonge aussi la session, au plus une fois par minute.
+- Formulaire « Changer la formule » dans `/admin/organisations` (motif obligatoire, essai facultatif, réauthentification) ; frais de paiement affichés à part dans `/admin/transactions`.
+- **Proposition non implémentée** : une couleur d'accent personnalisable par organisation (variable `--accent` + contrôle automatique du contraste AA). Écartée pour l'instant : elle entrerait en conflit avec la charte (logo noir et blanc, vert/orange des modes Acheter/Vendre) et multiplierait les cas de contraste à tester.
+
+## B — Profils cliquables et réactions emoji (complément n°2)
+- **Profil public = liste blanche explicite** (`src/server/profiles.ts`) : nom, initiales, badge vérifié, ville et région, date d'inscription, note et avis (auteur affiché « Entreprise de {ville} »), transactions réalisées, matières vendues/recherchées, tonnes réemployées et CO₂, délai moyen de réponse, lots en ligne. Jamais d'adresse, d'e-mail, de téléphone, de SIRET ni de coordonnées GPS : un test vérifie que ces valeurs n'apparaissent pas dans la réponse.
+- **Le nom de l'organisation devient public.** La fiche lot indiquait « Raison sociale communiquée après paiement », mais la messagerie affichait déjà ce nom avant paiement, et le cahier des charges demande le nom dans le profil public. Le texte de la fiche est corrigé : seuls l'adresse exacte, le SIRET et les coordonnées restent réservés à l'après-paiement.
+- Tiroir (`role="dialog"`, `aria-modal`) : focus placé sur « Fermer », piège de Tab, Échap ferme et rend le focus au nom cliqué ; page complète sur `/organisations/[id]`. API `/api/organisations/[id]` limitée à 120 requêtes/min par IP.
+- Noms cliquables : messagerie (expéditeur), fiche lot (« Le vendeur »), transaction (contrepartie, acheteur ou vendeur). **Pas sur les cartes du catalogue** : la carte entière est déjà un lien, et un bouton imbriqué dans un lien n'est pas accessible ; le profil s'ouvre depuis la fiche.
+- **Réactions** : table `message_reactions`, clé primaire (message, utilisateur, emoji) = unicité ; liste blanche fermée de 56 emoji (`src/lib/reactions.ts`), vérifiée côté serveur avant toute écriture ; la base borne aussi la longueur. Seuls les participants du fil (vendeur du lot ou acheteur du fil) lisent et écrivent. Comme pour les autres tables, la RLS est active sans politique pour les rôles exposés au navigateur : l'accès passe par le serveur, qui fait le contrôle.
+- **« Temps réel » par interrogation toutes les 5 s** (seulement onglet visible) plus BroadcastChannel entre onglets, au lieu de Supabase Realtime : l'application n'expose pas de client Supabase au navigateur et la base de production est Neon. Mise à jour optimiste au clic, corrigée par la réponse du serveur.
+- Barre rapide au survol/focus (bouton « Réagir au message », donc aussi au clavier) ou appui long sur mobile ; « + » ouvre le sélecteur complet ; Échap ferme. Petit rebond désactivé si `prefers-reduced-motion`.
+- **Notification de réaction non implémentée** (marquée optionnelle) : elle ajouterait du bruit aux notifications existantes ; à ajouter avec un réglage dédié si les utilisateurs la demandent.

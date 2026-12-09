@@ -25,14 +25,5 @@ export function TxStatusBadge({ status }: { status: TxStatus }) {
 }
 
 export function MaterialSwatch({ material }: { material: string }) {
-  const colors: Record<string, string> = {
-    acier: "#6c757d",
-    aluminium: "#adb5bd",
-    inox: "#ced4da",
-    cuivre_laiton: "#c77d2e",
-    bois: "#a47148",
-    plastique: "#4dabf7",
-    autre: "#868e96",
-  };
-  return <span aria-hidden className="inline-block h-3 w-3 rounded-sm" style={{ background: colors[material] ?? "#868e96" }} />;
+  return <span aria-hidden className="inline-block h-3 w-3 rounded-sm ring-1 ring-black/20" style={{ background: `var(--mat-${material}, var(--mat-autre))` }} />;
 }

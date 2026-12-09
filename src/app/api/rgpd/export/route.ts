@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { getCtx } from "@/server/auth";
+import { getCtx, hasRecentAuth } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { audit } from "@/server/notify";
 
@@ -7,6 +7,8 @@ import { audit } from "@/server/notify";
 export async function GET(req: NextRequest) {
   const ctx = await getCtx();
   if (!ctx) return NextResponse.redirect(new URL("/connexion", req.url));
+  // Export de données : réauthentification récente exigée.
+  if (!hasRecentAuth(ctx)) return NextResponse.redirect(new URL(`/reauth?next=${encodeURIComponent("/api/rgpd/export")}`, req.url));
   const db = await getDb();
   const orgId = ctx.org?.id ?? null;
   const q = (sql: string) => (orgId ? db.query(sql, [orgId]) : Promise.resolve([]));

@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { Check, FileSpreadsheet } from "lucide-react";
 import { useState } from "react";
 import { Alert, Button, Card, Field, Select, Table } from "./ui";
 
@@ -11,7 +12,7 @@ export function ImportWizard({ fields }: { fields: { key: string; label: string;
   const [mapping, setMapping] = useState<Mapping>({});
   const [results, setResults] = useState<Result[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ imported: number; errors: Result[] } | null>(null);
+  const [done, setDone] = useState<{ imported: number; drafts?: number; errors: Result[] } | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function upload(f: File) {
@@ -38,11 +39,11 @@ export function ImportWizard({ fields }: { fields: { key: string; label: string;
   return (
     <div className="flex flex-col gap-4">
       {error && <Alert tone="red">{error}</Alert>}
-      {done && <Alert tone="green">{done.imported} lot(s) importé(s) et publié(s). {done.errors.length > 0 && `${done.errors.length} ligne(s) ignorée(s).`} <Link className="underline" href="/lots">Voir mes lots →</Link></Alert>}
+      {done && <Alert tone="green">{done.imported - (done.drafts ?? 0)} lot(s) importé(s) et publié(s). {(done.drafts ?? 0) > 0 && `${done.drafts} lot(s) sans photo enregistré(s) en brouillon : ajoutez au moins une photo pour les publier. `}{done.errors.length > 0 && `${done.errors.length} ligne(s) ignorée(s).`} <Link className="underline" href="/app/vendre/lots">Voir mes lots →</Link></Alert>}
       <Card>
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border p-8 text-center hover:border-orange"
           onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) upload(f); }}>
-          <span className="text-4xl" aria-hidden>📊</span>
+          <FileSpreadsheet aria-hidden className="h-10 w-10 text-accent" />
           <span className="font-semibold">Glissez votre fichier Excel / CSV ici ou cliquez</span>
           <span className="text-sm text-muted">.xlsx, .xls, .csv — 2 000 lignes max</span>
           <input type="file" accept=".xlsx,.xls,.csv" className="sr-only" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
@@ -67,7 +68,7 @@ export function ImportWizard({ fields }: { fields: { key: string; label: string;
       {data && results && (
         <Card>
           <h2 className="mb-2 font-bold">Aperçu : {results.length - bad.length} ligne(s) valide(s), {bad.length} en erreur</h2>
-          <Table head={["Ligne", ...data.headers.slice(0, 6), "Résultat"]} rows={data.rows.slice(0, 50).map((r, i) => [results[i]?.line, ...data.headers.slice(0, 6).map((h) => r[h]), results[i]?.ok ? <span key="o" className="text-green">✓</span> : <span key="e" className="text-danger">{results[i]?.errors.join(" ; ")}</span>])} />
+          <Table head={["Ligne", ...data.headers.slice(0, 6), "Résultat"]} rows={data.rows.slice(0, 50).map((r, i) => [results[i]?.line, ...data.headers.slice(0, 6).map((h) => r[h]), results[i]?.ok ? <Check key="o" aria-label="importée" className="h-4 w-4 text-success" /> : <span key="e" className="text-danger">{results[i]?.errors.join(" ; ")}</span>])} />
           {data.rows.length > 50 && <p className="mt-2 text-xs text-muted">Aperçu des 50 premières lignes.</p>}
           <div className="mt-4 flex flex-wrap gap-2">
             <Button onClick={() => commit("all_or_nothing")} disabled={busy || bad.length > 0}>Tout importer et publier</Button>

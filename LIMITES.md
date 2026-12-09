@@ -42,3 +42,27 @@ Elles sont visibles dans l'application et signalées comme telles.
 - **RLS** : verrouillage total côté base, autorisation dans le code serveur (DECISIONS D5). Toute nouvelle route doit passer par `requireOrg` ou `requireApiOrg`.
 - **Tests e2e** : le parcours A et la navigation de toutes les pages sont couverts. Les parcours B à E sont couverts par les tests d'intégration du moteur, pas par Playwright.
 - **Accessibilité** : composants conçus pour le mobile (cibles de 44 px, libellés, contrastes), mais sans audit RGAA complet.
+
+## 4. Complément n°2 — photos
+
+- **Photos de démonstration = illustrations générées.** Aucune photo CC0 de chutes industrielles n'a été ajoutée au dépôt (vérification de licence impossible sans source sûre ; pas de lien direct vers des images externes). Le jeu d'essai produit une illustration procédurale par matière/forme, traitée par la même chaîne que les vraies photos ; les cartes affichent donc un vrai `<img>` responsive. Pour de vraies photos : les déposer dans `seed/photos/` (CC0 uniquement, crédits dans `seed/photos/CREDITS.md`).
+- **HEIC** : converti côté serveur par `heic-convert` (décodeur en WebAssembly, ~1 s par photo de 12 Mpx). Les navigateurs autres que Safari ne savent pas afficher l'aperçu local d'un HEIC : une icône remplace la vignette pendant l'envoi.
+- **Indication « photo sombre / floue »** : heuristique (luminance moyenne, netteté par laplacien) calculée sur la variante 800 px. Indicative, jamais bloquante.
+- **Stockage en base (Vercel + Neon)** : les 6 variantes d'une photo pèsent ~150 à 400 Ko au total. À partir de quelques milliers de lots, passer à Supabase Storage (bucket privé, déjà pris en charge par `STORAGE_DRIVER=supabase`).
+- **Import par URL (Excel / API)** : HTTPS public uniquement, sans redirection, 10 s et 10 Mo maximum par image. Un hébergeur qui redirige (ex. lien de partage) est refusé : fournir l'URL directe du fichier. Une ligne Excel sans photo est importée **en brouillon**.
+
+## 5. Complément n°2 — analyse des photos (Gemini)
+
+- **Conditions de traitement des données de Google à vérifier.** Selon l'offre Gemini utilisée, les garanties diffèrent : les conditions de l'offre gratuite de l'API Gemini autorisent Google à utiliser les contenus envoyés pour améliorer ses produits (avec relecture humaine possible), celles de l'offre payante ne le font pas. **Avant la production : activer la facturation sur le projet Google de la clé (ou utiliser Vertex AI) et relire les conditions en vigueur.** Point à faire valider avec le DPA.
+- **Clé Gemini passée par une conversation de développement** : elle doit être **régénérée** avant la mise en production (voir SECURITY.md).
+- **Modèle** : `gemini-3.5-flash` par défaut. `gemini-3.8-flash` (plus récent) renvoyait des erreurs 503 « forte demande » au moment du développement ; il est utilisable par `GEMINI_MODEL`, avec repli automatique sur `GEMINI_FALLBACK_MODEL`.
+- **Précision non mesurée sur de vraies photos** : les tests utilisent des réponses simulées et des illustrations générées. La page `/admin/ia` mesure la précision réelle (matière correcte, poids final dans la fourchette, écart moyen) à partir des corrections des ateliers ayant donné leur consentement.
+- **Coûts** : estimation à partir des jetons renvoyés par l'API et d'un tarif saisi dans `AI_COST_*_PER_MTOK` ; la facture du fournisseur fait foi.
+- **Zones détectées** : cadres approximatifs fournis par le modèle, purement indicatifs (aide visuelle).
+- **Délai** : 25 s maximum (nouvelles tentatives comprises) ; au-delà, saisie manuelle. Le vendeur peut aussi passer en saisie manuelle sans attendre.
+
+## 6. Complément n°2 — profils et réactions
+- Les réactions apparaissent chez l'interlocuteur avec jusqu'à 5 s de décalage (interrogation périodique, pas de canal temps réel serveur).
+- Pas de notification quand quelqu'un réagit à un message.
+- Le nom du vendeur n'est pas cliquable sur les cartes du catalogue (la carte est déjà un lien) ; il l'est sur la fiche du lot.
+- Les litiges n'ont pas de fil de discussion propre : les profils sont cliquables dans la messagerie du lot et dans la transaction.

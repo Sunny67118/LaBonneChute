@@ -2,6 +2,7 @@ import "server-only";
 import * as XLSX from "xlsx";
 import { getDb } from "./db";
 import { createLot } from "./lots";
+import { fetchPhotoUrls } from "./photos";
 import { toMessage } from "./action-utils";
 import { MATERIALS } from "@/lib/format";
 
@@ -21,6 +22,7 @@ export const TARGET_FIELDS = [
   { key: "description", label: "Description" },
   { key: "reference_externe", label: "Référence interne (ERP)" },
   { key: "qualification", label: "Qualification juridique" },
+  { key: "photos", label: "Photos (URL, séparées par des espaces ou ;)" },
 ] as const;
 export type TargetKey = (typeof TARGET_FIELDS)[number]["key"];
 export type Mapping = Partial<Record<TargetKey, string>>;
@@ -37,6 +39,7 @@ const SYNONYMS: Record<TargetKey, string[]> = {
   description: ["description", "commentaire", "remarque", "notes"],
   reference_externe: ["reference", "référence", "ref", "reference_externe", "code article", "id"],
   qualification: ["qualification", "statut juridique"],
+  photos: ["photos", "photo", "photo_urls", "images", "url photo", "urls photos"],
 };
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9€/ ()_]/g, "").trim();
@@ -101,6 +104,7 @@ export function rowToLotInput(row: Record<string, string>, mapping: Mapping): { 
       external_ref: get("reference_externe") || null,
       legal_qualification: legal,
       publish: true,
+      photo_urls: get("photos") || null,
     },
     errors: [],
   };
@@ -120,30 +124,46 @@ export async function commitImport(orgId: string, filename: string, rows: Record
   const db = await getDb();
   const preview = previewRows(rows, mapping);
   const invalid = preview.filter((p) => !p.ok);
-  if (mode === "all_or_nothing" && invalid.length) return { imported: 0, errors: invalid, batchId: null as string | null };
+  if (mode === "all_or_nothing" && invalid.length) return { imported: 0, drafts: 0, errors: invalid, batchId: null as string | null };
+  // Photos par URL : téléchargées AVANT la transaction (réseau lent), une ligne sans photo est créée en brouillon.
+  const photosByLine = new Map<number, { url: string; buf: Buffer }[]>();
+  for (const p of preview.filter((x) => x.ok)) {
+    try {
+      photosByLine.set(p.line, await fetchPhotoUrls(p.input?.photo_urls));
+    } catch (e) {
+      p.ok = false;
+      p.errors.push(toMessage(e));
+      if (mode === "all_or_nothing") return { imported: 0, drafts: 0, errors: [...invalid, p], batchId: null as string | null };
+      invalid.push(p);
+    }
+  }
   return db.tx(async (q) => {
     const batch = await q.one<{ id: string }>("insert into import_batches(organization_id, filename, mapping, total_rows) values ($1,$2,$3,$4) returning id", [orgId, filename, JSON.stringify(mapping), rows.length]);
     const errors: RowResult[] = [...invalid];
     let imported = 0;
+    let drafts = 0;
     for (const p of preview.filter((x) => x.ok)) {
       try {
-        await createLot(orgId, p.input, { source, importBatchId: batch!.id }, q);
+        const { photo_urls: _urls, ...input } = p.input ?? {};
+        void _urls;
+        const lot = await createLot(orgId, input, { source, importBatchId: batch!.id, photoBuffers: photosByLine.get(p.line) ?? [] }, q);
         imported++;
+        if (lot.status === "brouillon") drafts++;
       } catch (e) {
         if (mode === "all_or_nothing") throw new Error(`Ligne ${p.line} : ${toMessage(e)}`);
         errors.push({ line: p.line, ok: false, errors: [toMessage(e)] });
       }
     }
     await q.query("update import_batches set imported_rows = $2, errors = $3, updated_at = now() where id = $1", [batch!.id, imported, JSON.stringify(errors.map((e) => ({ line: e.line, errors: e.errors })))]);
-    return { imported, errors, batchId: batch!.id as string | null };
+    return { imported, drafts, errors, batchId: batch!.id as string | null };
   });
 }
 
 export function templateWorkbook(): Buffer {
   const ws = XLSX.utils.aoa_to_sheet([
-    ["matiere", "forme", "nuance", "etat", "poids_kg", "prix_eur_t", "dimensions", "conditionnement", "description", "reference_externe", "qualification"],
-    ["acier", "profilé", "S235", "chute propre", 1200, 420, "1 à 3 m", "Palette filmée", "Chutes de débit semaine 12", "ART-4521", "à confirmer"],
-    ["bois", "panneau", "chêne", "chute propre", 600, 150, "40×60 cm", "Palette", "", "ART-8810", "sous-produit"],
+    ["matiere", "forme", "nuance", "etat", "poids_kg", "prix_eur_t", "dimensions", "conditionnement", "description", "reference_externe", "qualification", "photos"],
+    ["acier", "profilé", "S235", "chute propre", 1200, 420, "1 à 3 m", "Palette filmée", "Chutes de débit semaine 12", "ART-4521", "à confirmer", ""],
+    ["bois", "panneau", "chêne", "chute propre", 600, 150, "40×60 cm", "Palette", "", "ART-8810", "sous-produit", ""],
   ]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Chutes");

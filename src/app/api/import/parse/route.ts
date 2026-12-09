@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireApiOrg } from "@/server/api-auth";
 import { parseSpreadsheet, suggestMapping } from "@/server/importer";
-import { hasFeature } from "@/lib/entitlements";
+import { getEntitlements } from "@/server/entitlements";
 
 export async function POST(req: NextRequest) {
   const ctx = await requireApiOrg({ sell: true });
   if (ctx instanceof NextResponse) return ctx;
-  if (!hasFeature(ctx.org, "entry_excel")) return NextResponse.json({ error: "L'import Excel est inclus dans les formules Volume et Connecté." }, { status: 403 });
+  if (!(await getEntitlements(ctx.org)).canExcelImport) return NextResponse.json({ error: "L'import Excel est inclus dans les formules Volume et Connecté." }, { status: 403 });
   const fd = await req.formData();
   const file = fd.get("file");
   if (!(file instanceof File)) return NextResponse.json({ error: "Fichier manquant" }, { status: 400 });

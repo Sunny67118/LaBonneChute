@@ -2,6 +2,8 @@ import "server-only";
 import { getDb, type Queryable } from "./db";
 import { hmac } from "./crypto";
 import { log } from "./log";
+import { getEntitlements } from "./entitlements";
+import { assertPublicWebhookUrl } from "./net-guard";
 
 /**
  * Webhooks sortants signés (HMAC-SHA256).
@@ -14,6 +16,8 @@ export function signPayload(secretKey: string, body: string, t = Math.floor(Date
 
 export async function emitWebhook(orgId: string, event: string, data: Record<string, unknown>, q?: Queryable) {
   const db = q ?? (await getDb());
+  // Formule descendue : webhooks en pause (configuration conservée, reprise automatique à la remontée).
+  if (!(await getEntitlements(orgId, db)).canUseWebhooks) return;
   const hooks = await db.query<{ id: string; url: string; secret: string }>(
     "select id, url, secret from webhooks where organization_id = $1 and active and $2 = any(events)",
     [orgId, event],
@@ -24,7 +28,10 @@ export async function emitWebhook(orgId: string, event: string, data: Record<str
     let status: number | null = null;
     let error: string | null = null;
     try {
+      // Re-vérifié à chaque envoi : le DNS a pu changer depuis l'enregistrement (DNS rebinding).
+      await assertPublicWebhookUrl(h.url);
       const res = await fetch(h.url, {
+        redirect: "error",
         method: "POST",
         headers: { "Content-Type": "application/json", "X-LBC-Event": event, "X-LBC-Signature": signPayload(h.secret, body) },
         body,
