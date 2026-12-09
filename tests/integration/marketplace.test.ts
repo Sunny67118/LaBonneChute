@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { testPhotos } from "./photo-helper";
 import { getDb, migrate, type Db } from "@/server/db";
 import { seed } from "@/server/seed";
 import { createLot, findEligibleBuyers } from "@/server/lots";
@@ -32,7 +33,7 @@ describe("Rayon de mise en relation (PostGIS-équivalent, distance_km)", () => {
     const b51 = await makeOrg("Acheteur 51 km", p51.lat, p51.lng, { buy: true });
     for (const [id, p] of [[b49, p49], [b51, p51]] as const)
       await db.query("insert into buyer_alerts(organization_id, material, lat, lng, radius_km) values ($1,'cuivre_laiton',$2,$3,50)", [id, p.lat, p.lng]);
-    const lot = await createLot(seller, { material: "cuivre_laiton", estimated_weight_kg: 120, price_per_t_eur: 3000 }, { source: "manuel" }, db);
+    const lot = await createLot(seller, { material: "cuivre_laiton", estimated_weight_kg: 120, price_per_t_eur: 3000 }, { source: "manuel", seedPhotos: await testPhotos(db) }, db);
     const ids = (await findEligibleBuyers(lot, db)).map((b) => b.organization_id);
     expect(ids).toContain(b49);
     expect(ids).not.toContain(b51);
@@ -45,7 +46,7 @@ describe("Achat, paiement sécurisé et libération", () => {
     const buyer = await makeOrg("Acheteur", ORIGIN.lat + 0.1, ORIGIN.lng, { buy: true });
     const user = (await db.one<{ id: string }>("select id from users limit 1"))!.id;
     // 2 t d'acier à 500 €/t = 1 000 €
-    const lot = await createLot(seller, { material: "acier", estimated_weight_kg: 2000, price_per_t_eur: 500 }, { source: "manuel" }, db);
+    const lot = await createLot(seller, { material: "acier", estimated_weight_kg: 2000, price_per_t_eur: 500 }, { source: "manuel", seedPhotos: await testPhotos(db) }, db);
     expect(Number(lot.total_price_cents)).toBe(100_000);
 
     const { tx, url } = await startPurchase({ lotId: lot.id, buyerOrgId: buyer, userId: user, logistics: "enlevement" });
@@ -82,7 +83,7 @@ describe("Achat, paiement sécurisé et libération", () => {
     const seller = await makeOrg("Vendeur abonné", ORIGIN.lat, ORIGIN.lng, { sell: true, plan: "volume", sub: "active" });
     const buyer = await makeOrg("Acheteur 2", ORIGIN.lat + 0.1, ORIGIN.lng, { buy: true });
     const user = (await db.one<{ id: string }>("select id from users limit 1"))!.id;
-    const lot = await createLot(seller, { material: "acier", estimated_weight_kg: 2000, price_per_t_eur: 500 }, { source: "manuel" }, db);
+    const lot = await createLot(seller, { material: "acier", estimated_weight_kg: 2000, price_per_t_eur: 500 }, { source: "manuel", seedPhotos: await testPhotos(db) }, db);
     const { tx } = await startPurchase({ lotId: lot.id, buyerOrgId: buyer, userId: user, logistics: "enlevement" });
     expect(Number(tx.buyer_total_cents)).toBe(106_000);
     expect(Number(tx.seller_net_cents)).toBe(100_000);

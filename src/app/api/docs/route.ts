@@ -18,7 +18,7 @@ export function GET(req: NextRequest) {
 <h2>Exemples</h2>
 <pre>curl -X POST ${base}/api/v1/lots \\
   -H "Authorization: Bearer lbc_live_xxx" -H "Content-Type: application/json" \\
-  -d '{"material":"acier","form":"profilé","grade":"S235","estimated_weight_kg":1200,"price_per_t_eur":420,"external_ref":"ART-4521"}'</pre>
+  -d '{"material":"acier","form":"profilé","grade":"S235","estimated_weight_kg":1200,"price_per_t_eur":420,"external_ref":"ART-4521","photo_urls":["https://exemple.fr/photos/benne-12.jpg"]}'</pre>
 <pre>curl -X POST "${base}/api/v1/lots/batch?mode=valid_only" \\
   -H "Authorization: Bearer lbc_live_xxx" -H "Content-Type: text/csv" \\
   --data-binary @chutes-semaine.csv</pre>

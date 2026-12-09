@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { testPhotos } from "../integration/photo-helper";
 import { getDb, migrate, type Db } from "@/server/db";
 import { seed } from "@/server/seed";
 import { createLot, searchCatalog } from "@/server/lots";
@@ -28,7 +29,7 @@ describe("Accès croisé entre organisations (A ne voit ni ne modifie rien de B)
   it("lot brouillon de B invisible au catalogue de A", async () => {
     const a = await org("Accès A");
     const b = await org("Accès B");
-    const draft = await createLot(b, { material: "acier", estimated_weight_kg: 900, price_per_t_eur: 400, publish: false }, { source: "manuel" }, db);
+    const draft = await createLot(b, { material: "acier", estimated_weight_kg: 900, price_per_t_eur: 400, publish: false }, { source: "manuel", seedPhotos: await testPhotos(db) }, db);
     const visible = await searchCatalog({ lat: 48.58, lng: 7.75 }, {}, a);
     expect(visible.some((l) => l.id === draft.id)).toBe(false);
   });
@@ -38,7 +39,7 @@ describe("Accès croisé entre organisations (A ne voit ni ne modifie rien de B)
     const b = await org("Accès acheteur B");
     const a = await org("Accès intrus A");
     const u = (await db.one<{ id: string }>("select id from users limit 1"))!.id;
-    const lot = await createLot(s, { material: "acier", estimated_weight_kg: 1000, price_per_t_eur: 400, publish: true }, { source: "manuel" }, db);
+    const lot = await createLot(s, { material: "acier", estimated_weight_kg: 1000, price_per_t_eur: 400, publish: true }, { source: "manuel", seedPhotos: await testPhotos(db) }, db);
     const { tx } = await startPurchase({ lotId: lot.id, buyerOrgId: b, userId: u, logistics: "enlevement" });
     await expect(confirmReception(tx.id, a, 1000, u)).rejects.toThrow(/introuvable/);
   });

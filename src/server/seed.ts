@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from "./settings";
 import { getEntitlements } from "./entitlements";
 import { LEGAL_TEXTS } from "./legal-texts";
 import { createLot } from "./lots";
+import { seedPhotoFactory } from "./seed-photos";
 import { generateTransactionDocuments } from "./documents";
 import { generateImpactCertificate } from "./impact-service";
 import { computeFees } from "@/lib/pricing";
@@ -233,7 +234,8 @@ export async function seed(db: Db | Queryable) {
       ]);
   }
 
-  // Lots (~40)
+  // Lots (~40) — photos de démonstration (illustrations générées ou photos CC0 de seed/photos)
+  const seedPhoto = seedPhotoFactory(q);
   const sellers = ORGS.map((o, i) => ({ ...o, id: orgIds[i] })).filter((o) => o.sell);
   const lotIds: { id: string; seller: string }[] = [];
   for (let k = 0; k < 42; k++) {
@@ -259,7 +261,11 @@ export async function seed(db: Db | Queryable) {
         legal_qualification: pick(["a_confirmer", "a_confirmer", "dechet", "sous_produit"]),
         publish: status !== "brouillon",
       },
-      { source: k % 5 === 1 ? "excel" : k % 11 === 2 ? "api" : "photo", userId: admin.id },
+      {
+        source: k % 5 === 1 ? "excel" : k % 11 === 2 ? "api" : "photo",
+        userId: admin.id,
+        seedPhotos: await Promise.all(Array.from({ length: 1 + (k % 2) }, (_, v) => seedPhoto(t.material, t.form, (k + v) % 2))),
+      },
       q,
     );
     if (status === "expire") await q.query("update lots set status = 'expire', expires_at = now() - interval '2 days' where id = $1", [lot.id]);
@@ -384,7 +390,7 @@ export async function seed(db: Db | Queryable) {
         legal_qualification: "a_confirmer",
         publish: true,
       },
-      { source: "photo", userId: admin.id },
+      { source: "photo", userId: admin.id, seedPhotos: [await seedPhoto(t.material, t.form, 0)] },
       q,
     );
     // Lot déjà vendu : on retire les alertes « nouveau lot » qu'il a déclenchées.
@@ -428,7 +434,7 @@ export async function seed(db: Db | Queryable) {
       { material: t.material, form: t.form, grade: t.grade, condition: "chute_propre", dimensions: "Longueurs 0,5 à 2,5 m", packaging: t.packaging,
         description: "Chutes de serrurerie, triées par section.", estimated_weight_kg: 640, estimated_weight_min_kg: 560, estimated_weight_max_kg: 720,
         price_per_t_eur: 430, legal_qualification: "a_confirmer", publish: true },
-      { source: "photo", userId: admin.id },
+      { source: "photo", userId: admin.id, seedPhotos: [await seedPhoto(t.material, t.form, 0)] },
       q,
     );
   }

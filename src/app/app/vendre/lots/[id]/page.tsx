@@ -7,6 +7,8 @@ import { suggestPrice } from "@/server/pricing-service";
 import { Alert, Badge, Button, Card, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { LotStatusBadge } from "@/components/status-badges";
 import { LotPhotos } from "@/components/lot-photos";
+import { LotPhotoEditor } from "@/components/photos/lot-photo-editor";
+import { listLotPhotos, toView, MAX_PHOTOS } from "@/server/photos";
 import { MessageThread } from "@/components/message-thread";
 import { CONDITIONS, LEGAL_QUALIFICATIONS, conditionLabel, dateFr, eur, legalLabel, materialLabel, weight } from "@/lib/format";
 import { lotStatusAction, updateLotAction } from "@/app/actions/lots";
@@ -18,7 +20,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const db = await getDb();
   const lot = await db.one<LotRow>("select * from lots where id = $1 and seller_org_id = $2", [id, ctx.org.id]);
   if (!lot) notFound();
-  const [buyers, sugg, tx, threads] = await Promise.all([
+  const [buyers, sugg, tx, threads, photos] = await Promise.all([
     findEligibleBuyers(lot),
     suggestPrice({ material: lot.material, form: lot.form, weightKg: Number(lot.estimated_weight_kg), pricePerTonneCents: Number(lot.price_per_t_cents), sellerOrgId: ctx.org.id }),
     db.one<{ id: string; status: string }>("select id, status from transactions where lot_id = $1 and status not in ('annule') order by created_at desc limit 1", [id]),
@@ -26,6 +28,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       "select m.thread_buyer_org_id as buyer, o.name, count(*)::int as n from messages m join organizations o on o.id = m.thread_buyer_org_id where m.lot_id = $1 group by 1, 2",
       [id],
     ),
+    listLotPhotos(id),
   ]);
   const editable = ["brouillon", "publie", "expire"].includes(lot.status);
   const c = sugg.comparison;
@@ -37,6 +40,15 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         {!ctx.org.stripe_onboarded && <Alert>Pour être payé, finalisez votre compte de paiement (Stripe) dans <Link className="underline" href="/app/compte">Paramètres</Link>. Vous pouvez publier dès maintenant.</Alert>}
         {tx && <Alert tone="green">Ce lot fait l&apos;objet d&apos;une vente. <Link className="font-semibold underline" href={`/app/vendre/ventes/${tx.id}`}>Voir la vente →</Link></Alert>}
         <LotPhotos lotId={lot.id} material={lot.material} />
+        {photos.length === 0 && <Alert>Ce lot n&apos;a aucune photo : ajoutez-en au moins une pour pouvoir le publier.</Alert>}
+        {editable && (
+          <details className="rounded-xl border border-line bg-bg-2 p-4" open={photos.length === 0}>
+            <summary className="cursor-pointer font-bold">Gérer les photos ({photos.length}/{MAX_PHOTOS})</summary>
+            <div className="mt-3">
+              <LotPhotoEditor lotId={lot.id} initial={photos.map(toView)} published={lot.status !== "brouillon"} />
+            </div>
+          </details>
+        )}
         <Card>
           <h2 className="mb-3 font-bold">Fiche descriptive</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">

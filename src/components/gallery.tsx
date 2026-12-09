@@ -6,7 +6,13 @@ import { Maximize2, X } from "lucide-react";
 import clsx from "clsx";
 import { spring } from "@/lib/motion";
 
-export function Gallery({ lotId, images, fallback }: { lotId: string; images: string[]; fallback: React.ReactNode }) {
+export interface GalleryImage {
+  src: string;
+  srcSet?: string | null;
+  blur?: string | null;
+}
+
+export function Gallery({ lotId, images, fallback }: { lotId: string; images: GalleryImage[]; fallback: React.ReactNode }) {
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -31,7 +37,7 @@ export function Gallery({ lotId, images, fallback }: { lotId: string; images: st
                 fallback
               ) : (
                 <AnimatePresence mode="wait" initial={false}>
-                  <motion.img key={images[i]} src={images[i]} alt={`Photo ${i + 1} du lot`} className="h-full w-full object-cover" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }} />
+                  <motion.img key={images[i].src} src={images[i].src} srcSet={images[i].srcSet ?? undefined} sizes="(min-width: 1024px) 60vw, 100vw" style={images[i].blur ? { backgroundImage: `url(${images[i].blur})`, backgroundSize: "cover" } : undefined} alt={`Photo ${i + 1} du lot`} className="h-full w-full object-cover" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }} />
                 </AnimatePresence>
               )}
             </div>
@@ -45,10 +51,10 @@ export function Gallery({ lotId, images, fallback }: { lotId: string; images: st
         </div>
         {images.length > 1 && (
           <div className="flex gap-2 overflow-x-auto" role="tablist" aria-label="Miniatures">
-            {images.map((src, k) => (
-              <button key={src} type="button" role="tab" aria-selected={k === i} onClick={() => setI(k)} className={clsx("h-16 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition", k === i ? "border-accent" : "border-transparent opacity-70 hover:opacity-100")}>
+            {images.map((img, k) => (
+              <button key={img.src} type="button" role="tab" aria-selected={k === i} onClick={() => setI(k)} className={clsx("h-16 w-20 shrink-0 overflow-hidden rounded-lg border-2 transition", k === i ? "border-accent" : "border-transparent opacity-70 hover:opacity-100")}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={src} alt={`Miniature ${k + 1}`} className="h-full w-full object-cover" />
+                <img src={img.src} srcSet={img.srcSet ?? undefined} sizes="80px" alt={`Miniature ${k + 1}`} className="h-full w-full object-cover" />
               </button>
             ))}
           </div>
@@ -57,7 +63,7 @@ export function Gallery({ lotId, images, fallback }: { lotId: string; images: st
       <AnimatePresence>
         {zoom && (
           <motion.div role="dialog" aria-modal="true" aria-label="Photo agrandie" className="fixed inset-0 z-[100] grid place-items-center bg-black/80 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setZoom(false)}>
-            <motion.img src={images[i]} alt={`Photo ${i + 1} du lot, agrandie`} className="max-h-[88vh] max-w-full rounded-2xl object-contain" initial={{ scale: 0.92 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} transition={spring} onClick={(e) => e.stopPropagation()} />
+            <motion.img src={images[i].src} srcSet={images[i].srcSet ?? undefined} sizes="100vw" alt={`Photo ${i + 1} du lot, agrandie`} className="max-h-[88vh] max-w-full rounded-2xl object-contain" initial={{ scale: 0.92 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} transition={spring} onClick={(e) => e.stopPropagation()} />
             <button ref={closeRef} type="button" onClick={() => setZoom(false)} className="glass absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full" aria-label="Fermer">
               <X className="h-5 w-5" aria-hidden />
             </button>

@@ -1,12 +1,11 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import clsx from "clsx";
-import { ArrowLeft, ArrowRight, Camera, Check, Gauge, ImagePlus, Info, Magnet, RotateCcw, Save, ScanLine, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Gauge, Info, Magnet, RotateCcw, Save, ScanLine, Sparkles } from "lucide-react";
 import { Alert, Badge, Button, Card, Field, Input, Select, Stepper, Textarea } from "./ui";
 import { CompareBars } from "./charts";
 import { CONDITIONS, FORMS, LEGAL_QUALIFICATIONS, MATERIALS, eur } from "@/lib/format";
-import { duration, ease } from "@/lib/motion";
+import { PhotoManager, type PhotoView } from "./photos/photo-manager";
 
 interface Prediction {
   matiere: string;
@@ -34,7 +33,7 @@ interface Meta {
   provider: string;
   threshold: number;
   predictionId: string | null;
-  photos: { path: string; url: string }[];
+  photos: PhotoView[];
 }
 interface Draft {
   savedAt: number;
@@ -54,6 +53,16 @@ interface Draft {
 
 const STEPS = ["Photo", "Vérification IA", "Prix", "Publier"];
 const DRAFT_KEY = "lbc_declare_draft";
+const subscribeStorage = (cb: () => void) => {
+  window.addEventListener("storage", cb);
+  return () => window.removeEventListener("storage", cb);
+};
+/** Photo en cours d'analyse : cadres de détection (positions fixes, purement décoratives). */
+const SCAN_BOXES = [
+  { l: 12, t: 18, w: 34, h: 28, d: 250 },
+  { l: 52, t: 40, w: 30, h: 34, d: 550 },
+  { l: 22, t: 58, w: 26, h: 24, d: 850 },
+];
 /** Coefficients « aimants » du curseur de prix (part du prix du neuf). */
 const MAGNETS = [0.4, 0.6];
 
@@ -65,16 +74,24 @@ const MAGNETS = [0.4, 0.6];
 export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData) => void; defaultAddress: string }) {
   const [step, setStep] = useState(0);
   const [analysing, setAnalysing] = useState(false);
-  const [files, setFiles] = useState<File[]>([]);
+  const [photos, setPhotos] = useState<PhotoView[]>([]);
+  const [managerKey, setManagerKey] = useState(0);
   const [context, setContext] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pred, setPred] = useState<Prediction | null>(null);
   const [meta, setMeta] = useState<Meta | null>(null);
-  const [flash, setFlash] = useState(false);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draftDismissed, setDraftDismissed] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
-  const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
-  useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
+  const rawDraft = useSyncExternalStore(subscribeStorage, () => localStorage.getItem(DRAFT_KEY), () => null);
+  const draft = useMemo<Draft | null>(() => {
+    if (!rawDraft || draftDismissed) return null;
+    try {
+      const d = JSON.parse(rawDraft) as Draft;
+      return Date.now() - d.savedAt < 7 * 24 * 3600 * 1000 && d.meta?.photos?.length ? d : null;
+    } catch {
+      return null;
+    }
+  }, [rawDraft, draftDismissed]);
 
   const [material, setMaterial] = useState("acier");
   const [form, setForm] = useState("profilé");
@@ -88,19 +105,6 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
   const [description, setDescription] = useState("");
   const [sugg, setSugg] = useState<Suggestion | null>(null);
   const [magnet, setMagnet] = useState<number | null>(null);
-
-  // Brouillon : proposition de reprise au montage
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY);
-      if (!raw) return;
-      const d = JSON.parse(raw) as Draft;
-      if (Date.now() - d.savedAt < 7 * 24 * 3600 * 1000 && d.meta?.photos?.length) setDraft(d);
-      else localStorage.removeItem(DRAFT_KEY);
-    } catch {
-      /* brouillon illisible : ignoré */
-    }
-  }, []);
 
   // Brouillon : sauvegarde automatique dès qu'une analyse existe
   useEffect(() => {
@@ -117,9 +121,19 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
     return () => clearTimeout(t);
   }, [meta, step, pred, material, form, grade, condition, weight, price, dimensions, packaging, address, description]);
 
-  function resume(d: Draft) {
+  async function resume(d: Draft) {
+    // Les URL signées du brouillon ont expiré : on redemande les photos encore en attente côté serveur.
+    const r = await fetch(`/api/photos?ids=${d.meta.photos.map((p) => p.id).join(",")}`);
+    const fresh: PhotoView[] = r.ok ? (await r.json()).photos : [];
+    if (fresh.length === 0) {
+      discardDraft();
+      setError("Les photos de ce brouillon ne sont plus disponibles : reprenez-les.");
+      return;
+    }
+    setPhotos(fresh);
+    setManagerKey((k) => k + 1);
     setPred(d.pred);
-    setMeta(d.meta);
+    setMeta({ ...d.meta, photos: fresh });
     setMaterial(d.material);
     setForm(d.form);
     setGrade(d.grade);
@@ -130,31 +144,25 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
     setPackaging(d.packaging);
     setAddress(d.address || defaultAddress);
     setDescription(d.description);
-    setDraft(null);
+    setDraftDismissed(true);
     setStep(1);
   }
   function discardDraft() {
     localStorage.removeItem(DRAFT_KEY);
-    setDraft(null);
-  }
-
-  function addFiles(list: FileList | null) {
-    const next = [...files, ...Array.from(list ?? [])].slice(0, 5);
-    setFiles(next);
-    setFlash(true);
-    setTimeout(() => setFlash(false), 180);
+    setDraftDismissed(true);
   }
 
   async function analyse() {
     setError(null);
     setAnalysing(true);
     setStep(1);
-    const fd = new FormData();
-    files.forEach((f) => fd.append("photos", f));
-    fd.append("context", context);
     const started = Date.now();
     try {
-      const r = await fetch("/api/ai/recognize", { method: "POST", body: fd });
+      const r = await fetch("/api/ai/recognize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ photoIds: photos.map((p) => p.id), context }),
+      });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error ?? "Erreur");
       // Laisse le balayage se terminer une fois (lisibilité), sans bloquer au-delà.
@@ -162,7 +170,7 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
       if (wait > 0) await new Promise((res) => setTimeout(res, wait));
       const p: Prediction = d.prediction;
       setPred(p);
-      setMeta({ provider: d.provider, threshold: d.threshold, predictionId: d.predictionId, photos: d.photos });
+      setMeta({ provider: d.provider, threshold: d.threshold, predictionId: d.predictionId, photos });
       setMaterial(p.matiere);
       setForm(p.forme);
       setGrade(p.nuance_ou_essence ?? "");
@@ -218,7 +226,7 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
 
   return (
     <form action={action} onSubmit={() => localStorage.removeItem(DRAFT_KEY)} className="flex flex-col gap-5">
-      <input type="hidden" name="photo_paths" value={JSON.stringify(meta?.photos.map((p) => p.path) ?? [])} />
+      <input type="hidden" name="photo_ids" value={JSON.stringify(photos.map((p) => p.id))} />
       <input type="hidden" name="ai_prediction" value={JSON.stringify(pred)} />
       <input type="hidden" name="prediction_id" value={meta?.predictionId ?? ""} />
 
@@ -230,7 +238,7 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
           <p className="flex-1 text-sm">
             Un brouillon du {new Date(draft.savedAt).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })} est disponible ({MATERIALS.find((m) => m.code === draft.material)?.label ?? draft.material}, {draft.weight} kg).
           </p>
-          <Button type="button" variant="secondary" onClick={() => resume(draft)}>
+          <Button type="button" variant="secondary" onClick={() => void resume(draft)}>
             <RotateCcw aria-hidden className="h-4 w-4" /> Reprendre
           </Button>
           <Button type="button" variant="ghost" onClick={discardDraft}>Ignorer</Button>
@@ -242,74 +250,11 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
         <Card className="flex flex-col gap-4">
           <h2 id="st-photo" className="font-display text-lg font-bold">Photographiez vos chutes</h2>
           {error && <Alert tone="red">{error}</Alert>}
-          <label
-            className={clsx(
-              "group relative flex cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border-2 border-dashed border-line bg-bg-1 p-8 text-center transition-colors hover:border-accent focus-within:border-accent",
-              files.length === 0 && "pulse-ring",
-            )}
-          >
-            <span className="grid h-16 w-16 place-items-center rounded-full bg-accent/10 text-accent transition-transform group-hover:scale-105">
-              <Camera aria-hidden className="h-8 w-8" />
-            </span>
-            <span className="text-lg font-semibold">Prendre ou choisir des photos</span>
-            <span className="text-sm text-text-2">Benne, rack ou palette — 1 à 5 photos</span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp,image/heic"
-              capture="environment"
-              multiple
-              className="sr-only"
-              onChange={(e) => addFiles(e.target.files)}
-            />
-            <AnimatePresence>
-              {flash && (
-                <motion.span
-                  aria-hidden
-                  className="pointer-events-none absolute inset-0 bg-white"
-                  initial={{ opacity: 0.7 }}
-                  animate={{ opacity: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.18 }}
-                />
-              )}
-            </AnimatePresence>
-          </label>
-          {previews.length > 0 && (
-            <ul className="flex flex-wrap gap-2">
-              <AnimatePresence initial={false}>
-                {previews.map((u, i) => (
-                  <motion.li
-                    key={u}
-                    className="relative"
-                    initial={{ opacity: 0, scale: 0.85 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.85 }}
-                    transition={{ duration: duration.fast, ease: ease.enter }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={u} alt={`Photo ${i + 1}`} className="h-24 w-24 rounded-lg border border-line object-cover" />
-                    <button
-                      type="button"
-                      aria-label={`Retirer la photo ${i + 1}`}
-                      onClick={() => setFiles(files.filter((_, j) => j !== i))}
-                      className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full bg-danger text-white"
-                    >
-                      <X aria-hidden className="h-3.5 w-3.5" />
-                    </button>
-                  </motion.li>
-                ))}
-              </AnimatePresence>
-              {previews.length < 5 && (
-                <li className="grid h-24 w-24 place-items-center rounded-lg border border-dashed border-line text-text-3" aria-hidden>
-                  <ImagePlus className="h-6 w-6" />
-                </li>
-              )}
-            </ul>
-          )}
+          <PhotoManager key={managerKey} initial={photos} onChange={setPhotos} />
           <Field label="Une précision ? (facultatif)" htmlFor="ctx" hint="Ex. « chutes de profilés S235 de 1 à 3 m, environ une palette »">
             <Input id="ctx" value={context} onChange={(e) => setContext(e.target.value)} />
           </Field>
-          <Button type="button" onClick={analyse} disabled={files.length === 0 || analysing}>
+          <Button type="button" onClick={analyse} disabled={photos.length === 0 || analysing}>
             <ScanLine aria-hidden className="h-4 w-4" /> Analyser mes photos
           </Button>
         </Card>
@@ -318,7 +263,7 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
       {/* Étape 2 — Vérification IA */}
       <section hidden={step !== 1} aria-labelledby="st-ia" aria-busy={analysing}>
         {analysing ? (
-          <ScanPreview src={previews[0]} />
+          <ScanPreview src={photos[0]?.url} />
         ) : (
           meta && (
             <Card className="flex flex-col gap-4">
@@ -338,9 +283,9 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
               )}
               {pred?.avertissements.map((w) => <Alert key={w}>{w}</Alert>)}
               <div className="flex gap-2 overflow-x-auto">
-                {meta.photos.map((p, i) => (
+                {photos.map((p, i) => (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img key={p.path} src={previews[i] ?? p.url} alt={`Photo ${i + 1}`} className="h-20 w-20 rounded-lg border border-line object-cover" />
+                  <img key={p.id} src={p.url} alt={`Photo ${i + 1}`} className="h-20 w-20 rounded-lg border border-line object-cover" />
                 ))}
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -580,11 +525,7 @@ function ConfidenceMeter({ value, threshold }: { value: number; threshold: numbe
 
 /** Photo en cours d'analyse : faisceau de balayage + cadres de détection. */
 function ScanPreview({ src }: { src?: string }) {
-  const boxes = useRef([
-    { l: 12, t: 18, w: 34, h: 28, d: 250 },
-    { l: 52, t: 40, w: 30, h: 34, d: 550 },
-    { l: 22, t: 58, w: 26, h: 24, d: 850 },
-  ]).current;
+  const boxes = SCAN_BOXES;
   return (
     <Card className="flex flex-col items-center gap-4">
       <div className="relative aspect-[4/3] w-full max-w-md overflow-hidden rounded-xl border border-line bg-bg-1">

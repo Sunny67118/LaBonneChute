@@ -170,11 +170,12 @@ export async function buyDashboard(org: { id: string; lat: number | null; lng: n
     ),
     org.lat == null
       ? Promise.resolve([])
-      : db.query<{ id: string; title: string; material: string; form: string | null; condition: string; estimated_weight_kg: string; total_price_cents: string; price_per_t_cents: string; d: number; photo: string | null; published_at: string; seller_verified: boolean; new_mid: string | null; lat: number; lng: number }>(
+      : db.query<{ id: string; title: string; material: string; form: string | null; condition: string; estimated_weight_kg: string; total_price_cents: string; price_per_t_cents: string; d: number; photo: string | null; photo_blur: string | null; published_at: string; seller_verified: boolean; new_mid: string | null; lat: number; lng: number }>(
           `select l.id, l.title, l.material, l.form, l.condition, l.estimated_weight_kg, l.total_price_cents, l.price_per_t_cents, l.published_at,
                   round(l.lat::numeric, 2)::float8 as lat, round(l.lng::numeric, 2)::float8 as lng,
                   round(distance_km(l.lat, l.lng, $2, $3)::numeric, 0)::int as d,
                   (select p.storage_path from lot_photos p where p.lot_id = l.id order by p.position limit 1) as photo,
+                  (select p.blur from lot_photos p where p.lot_id = l.id order by p.position limit 1) as photo_blur,
                   o.verification_status = 'verified' as seller_verified,
                   ((rp.new_price_min_eur_t + rp.new_price_max_eur_t) / 2.0) as new_mid
            from lots l join organizations o on o.id = l.seller_org_id

@@ -1,5 +1,5 @@
 import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { hmac, randomToken, safeEqual } from "./crypto";
 import { getDb, type BaseQueryable } from "./db";
@@ -39,7 +39,14 @@ export function sniffMime(buf: Buffer): string | null {
 
 /** `q` : transaction en cours (pilote « db »), pour que le fichier soit écrit dans la même transaction. */
 export async function putFile(prefix: string, buf: Buffer, ext: string, contentType: string, q?: BaseQueryable): Promise<string> {
-  const key = `${prefix}/${Date.now()}-${randomToken(8)}.${ext}`;
+  return putFileAt(`${prefix}/${Date.now()}-${randomToken(8)}.${ext}`, buf, contentType, q);
+}
+
+/** Nouvelle clé unique sous `prefix`, sans extension (variantes d'une photo). */
+export const newKeyBase = (prefix: string) => `${prefix}/${Date.now()}-${randomToken(8)}`;
+
+export async function putFileAt(key: string, buf: Buffer, contentType: string, q?: BaseQueryable): Promise<string> {
+  if (key.includes("..")) throw new Error("Chemin invalide");
   if (driver() === "db") {
     await (q ?? (await getDb())).query("insert into stored_files(key, content_type, data) values ($1, $2, $3)", [key, contentType, buf]);
     return key;
@@ -57,6 +64,24 @@ export async function putFile(prefix: string, buf: Buffer, ext: string, contentT
   await mkdir(path.dirname(full), { recursive: true });
   await writeFile(full, buf);
   return key;
+}
+
+export async function deleteFiles(keys: string[], q?: BaseQueryable): Promise<void> {
+  const list = keys.filter((k) => k && !k.includes(".."));
+  if (!list.length) return;
+  if (driver() === "db") {
+    await (q ?? (await getDb())).query("delete from stored_files where key = any($1)", [list]);
+    return;
+  }
+  if (driver() === "supabase") {
+    await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${bucket()}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ prefixes: list }),
+    }).catch(() => undefined);
+    return;
+  }
+  await Promise.all(list.map((k) => rm(path.join(LOCAL_ROOT, k), { force: true })));
 }
 
 export async function getFile(key: string): Promise<Buffer> {
@@ -78,7 +103,8 @@ export async function getFile(key: string): Promise<Buffer> {
 
 /** URL signée (HMAC) valable `ttlSeconds`, servie par /api/files. */
 export function signedUrl(key: string, ttlSeconds = 3600) {
-  const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
+  // Expiration arrondie à l'heure : même URL pendant une heure → le navigateur peut la mettre en cache.
+  const exp = Math.ceil((Date.now() / 1000 + ttlSeconds) / 3600) * 3600;
   const sig = hmac(`${key}:${exp}`);
   return `/api/files/${key.split("/").map(encodeURIComponent).join("/")}?exp=${exp}&sig=${sig}`;
 }

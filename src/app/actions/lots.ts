@@ -8,16 +8,24 @@ import { suggestPrice } from "@/server/pricing-service";
 import { lotTotalCents } from "@/lib/pricing";
 import { audit } from "@/server/notify";
 import { BusinessError } from "@/server/transactions";
+import { MAX_PHOTOS, MIN_PHOTOS } from "@/server/photos";
 
 export async function declareLotAction(fd: FormData) {
   const ctx = await requireOrg();
   await runAction("/app/vendre/declarer", async () => {
     if (!ctx.org.can_sell) throw new BusinessError("Profil vendeur requis.");
-    const photoPaths = (JSON.parse(str(fd, "photo_paths") || "[]") as string[]).filter((p) => p.startsWith(`lot-photos/${ctx.org.id}/`));
-    if (photoPaths.length === 0) throw new BusinessError("Photos obligatoires : ajoutez au moins une photo.");
+    let photoIds: string[] = [];
+    try {
+      photoIds = (JSON.parse(str(fd, "photo_ids") || "[]") as unknown[]).filter((x): x is string => typeof x === "string");
+    } catch {
+      /* champ altéré : traité comme vide */
+    }
+    if (photoIds.length < MIN_PHOTOS) throw new BusinessError("Photos obligatoires : ajoutez au moins une photo.");
+    if (photoIds.length > MAX_PHOTOS) throw new BusinessError(`${MAX_PHOTOS} photos maximum par lot.`);
     const prediction = JSON.parse(str(fd, "ai_prediction") || "null") as { confiance?: number } | null;
     const publish = str(fd, "publish") === "1";
-    const lot = await createLot(
+    const db0 = await getDb();
+    const lot = await db0.tx((q) => createLot(
       ctx.org.id,
       {
         material: str(fd, "material"),
@@ -33,8 +41,9 @@ export async function declareLotAction(fd: FormData) {
         pickup_address: str(fd, "pickup_address") || null,
         publish,
       },
-      { source: "photo", aiPrediction: prediction, aiConfidence: prediction?.confiance, userId: ctx.user.id, photoPaths },
-    );
+      { source: "photo", aiPrediction: prediction, aiConfidence: prediction?.confiance, userId: ctx.user.id, photoIds },
+      q,
+    ));
     // Journal d'amélioration : on garde la correction faite par l'usine (si consentement → prediction_id présent)
     const predictionId = str(fd, "prediction_id");
     if (predictionId) {

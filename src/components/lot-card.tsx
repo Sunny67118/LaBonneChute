@@ -10,7 +10,7 @@ import { MaterialArt } from "./material-art";
 import { MaterialDot } from "./ui";
 import { FavoriteButton } from "./favorite-button";
 import { conditionLabel, eur, materialLabel, weight } from "@/lib/format";
-import { signedUrl } from "@/server/storage";
+import { photoSources } from "@/server/photos";
 
 export interface LotCardData {
   id: string;
@@ -22,6 +22,7 @@ export interface LotCardData {
   total_price_cents: string | number;
   price_per_t_cents: string | number;
   photo?: string | null;
+  photo_blur?: string | null;
   distance?: number | null;
   verified?: boolean;
   rating?: number | null;
@@ -41,8 +42,7 @@ export function LotCard({ lot, href, size = "md", canFavorite = false }: { lot: 
           <ViewTransition name={`lot-${lot.id}`} share="morph" default="none">
             <div className="h-full w-full transition-transform duration-500 ease-[var(--ease-standard)] group-hover:scale-[1.04]">
               {lot.photo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={signedUrl(lot.photo)} alt="" className="h-full w-full object-cover" loading="lazy" />
+                <LotPicture path={lot.photo} blur={lot.photo_blur} sizes={size === "lg" ? "(min-width: 1024px) 50vw, 100vw" : "(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"} />
               ) : (
                 <MaterialArt material={lot.material} form={lot.form} seed={lot.id} label={`${materialLabel(lot.material)}${lot.form ? ` — ${lot.form}` : ""}`} />
               )}
@@ -99,5 +99,17 @@ export function LotCardSkeleton() {
         <div className="skeleton mt-2 h-6 w-1/3" />
       </div>
     </div>
+  );
+}
+
+/** Photo responsive (AVIF puis WebP, 400/800/1600 px) avec vignette floue pendant le chargement. */
+export function LotPicture({ path, blur, sizes, alt = "" }: { path: string; blur?: string | null; sizes: string; alt?: string }) {
+  const s = photoSources(path);
+  return (
+    <picture className="block h-full w-full" style={blur ? { backgroundImage: `url(${blur})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}>
+      {s.srcSet && <source type="image/avif" srcSet={s.srcSet.avif} sizes={sizes} />}
+      {s.srcSet && <source type="image/webp" srcSet={s.srcSet.webp} sizes={sizes} />}
+      <img src={s.src} alt={alt} className="h-full w-full object-cover" loading="lazy" decoding="async" data-testid="lot-photo" />
+    </picture>
   );
 }

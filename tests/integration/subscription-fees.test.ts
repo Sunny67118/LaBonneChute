@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { testPhotos } from "./photo-helper";
 import { getDb, migrate, type Db } from "@/server/db";
 import { seed } from "@/server/seed";
 import { createLot } from "@/server/lots";
@@ -34,7 +35,7 @@ describe("Bug C0 — changement de formule Essentiel → Volume (paiement simul�
     const buyer = await makeOrg("C0 acheteur", { buy: true });
     const user = (await db.one<{ id: string }>("select id from users limit 1"))!.id;
     // Lot publié AVANT le changement de formule (2 t × 500 €/t = 1 000 €)
-    const lot = await createLot(seller, { material: "acier", estimated_weight_kg: 2000, price_per_t_eur: 500, publish: true }, { source: "manuel" }, db);
+    const lot = await createLot(seller, { material: "acier", estimated_weight_kg: 2000, price_per_t_eur: 500, publish: true }, { source: "manuel", seedPhotos: await testPhotos(db) }, db);
     const before = await suggestPrice({ material: "acier", weightKg: 2000, pricePerTonneCents: 50000, sellerOrgId: seller });
     expect(before.comparison?.netCents.min).toBe(94_000);
 
@@ -89,7 +90,7 @@ describe("Règles de bascule (C2)", () => {
 
   it("une transaction créée AVANT un changement conserve ses taux (snapshot)", async () => {
     const s = await seller("Snap vendeur");
-    const lot = await createLot(s, { material: "acier", estimated_weight_kg: 2000, price_per_t_eur: 500, publish: true }, { source: "manuel" }, db);
+    const lot = await createLot(s, { material: "acier", estimated_weight_kg: 2000, price_per_t_eur: 500, publish: true }, { source: "manuel", seedPhotos: await testPhotos(db) }, db);
     const { tx } = await startPurchase({ lotId: lot.id, buyerOrgId: await buyer("Snap acheteur"), userId: await user(), logistics: "enlevement" });
     await changePlan((await loadOrg(s))!, "volume", await user());
     const after = await db.one<{ seller_commission_cents: string; commission_rate_bps: number; buyer_fee_bps: number; plan_at_purchase: string; entitlements_snapshot: { plan: string } }>(

@@ -1,4 +1,7 @@
 import "server-only";
+import { attachPhotos, countLotPhotos, uploadPhoto, MAX_PHOTOS, MIN_PHOTOS } from "./photos";
+import { PhotoError } from "./images";
+import type { SeedPhoto } from "./seed-photos";
 import { z } from "zod";
 import { getDb, type Queryable } from "./db";
 import { humanRef } from "./crypto";
@@ -77,7 +80,19 @@ interface SellerOrg {
 export async function createLot(
   sellerOrgId: string,
   raw: unknown,
-  opts: { source: "photo" | "excel" | "api" | "manuel"; aiPrediction?: unknown; aiConfidence?: number; importBatchId?: string; userId?: string; photoPaths?: string[] },
+  opts: {
+    source: "photo" | "excel" | "api" | "manuel";
+    aiPrediction?: unknown;
+    aiConfidence?: number;
+    importBatchId?: string;
+    userId?: string;
+    /** Photos téléversées en attente (parcours photo), dans l'ordre : la première est la couverture. */
+    photoIds?: string[];
+    /** Photos importées par URL (Excel / API), déjà téléchargées. */
+    photoBuffers?: { url: string; buf: Buffer }[];
+    /** Jeu d'essai : photos de démonstration partagées. */
+    seedPhotos?: SeedPhoto[];
+  },
   q?: Queryable,
 ) {
   const input = LotInputSchema.parse(raw);
@@ -138,10 +153,26 @@ export async function createLot(
     ],
   );
   if (!lot) throw new Error("Création du lot impossible");
-  for (const [i, p] of (opts.photoPaths ?? []).entries()) {
-    await db.query("insert into lot_photos(lot_id, storage_path, position) values ($1,$2,$3)", [lot.id, p, i]);
+  let photos = 0;
+  if (opts.photoIds?.length) photos += await attachPhotos(sellerOrgId, lot.id, opts.photoIds, db);
+  for (const b of opts.photoBuffers ?? []) {
+    if (photos >= MAX_PHOTOS) break;
+    await uploadPhoto(sellerOrgId, opts.userId ?? null, b.buf, { lotId: lot.id, sourceUrl: b.url }, db);
+    photos++;
   }
-  await audit("lot.create", { userId: opts.userId, orgId: sellerOrgId, targetType: "lot", targetId: lot.id, details: { source: opts.source }, q: db });
+  for (const [i, sp] of (opts.seedPhotos ?? []).entries()) {
+    await db.query(
+      "insert into lot_photos(lot_id, organization_id, storage_path, base_key, position, width, height, blur, content_hash, hints) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+      [lot.id, sellerOrgId, sp.storage_path, sp.base_key, i, sp.width, sp.height, sp.blur, sp.content_hash, JSON.stringify(sp.hints)],
+    );
+    photos++;
+  }
+  await audit("lot.create", { userId: opts.userId, orgId: sellerOrgId, targetType: "lot", targetId: lot.id, details: { source: opts.source, photos }, q: db });
+  if (input.publish && photos < MIN_PHOTOS) {
+    // Import Excel : la ligne n'est pas perdue, le lot reste en brouillon jusqu'à l'ajout d'une photo.
+    if (opts.source === "excel") return lot;
+    throw new PhotoError("Au moins une photo est obligatoire pour publier un lot (1 à 8).");
+  }
   if (input.publish) return publishLot(lot.id, db);
   return lot;
 }
@@ -160,6 +191,7 @@ export async function publishLot(lotId: string, q?: Queryable) {
   if (!lot) throw new Error("Lot introuvable");
   if (lot.lat == null || lot.lng == null) throw new Error("Adresse d'enlèvement non géolocalisée : complétez l'adresse de l'organisation.");
   assertLotTransition(lot.status, "publie");
+  if ((await countLotPhotos(lotId, db)) < MIN_PHOTOS) throw new PhotoError("Ajoutez au moins une photo avant de publier ce lot.");
   const days = await getNumber("lot_expiry_days", db);
   const updated = (await db.one<LotRow>(
     `update lots set status = 'publie', published_at = coalesce(published_at, now()), expires_at = now() + ($2 || ' days')::interval,
@@ -277,12 +309,13 @@ export async function searchCatalog(
         : opts.sort === "recent" || !origin
           ? "l.published_at desc nulls last"
           : "distance_km asc nulls last, l.published_at desc";
-  return db.query<LotRow & { distance_km: number | null; seller_name: string; seller_verified: boolean; rating: number | null; photo: string | null; new_mid: string | null; favorite: boolean }>(
+  return db.query<LotRow & { distance_km: number | null; seller_name: string; seller_verified: boolean; rating: number | null; photo: string | null; photo_blur: string | null; new_mid: string | null; favorite: boolean }>(
     `select l.*, round(l.lat::numeric, 2)::float as lat, round(l.lng::numeric, 2)::float as lng,
             case when $1::float is null then null else distance_km($1, $2, l.lat, l.lng) end as distance_km,
             o.name as seller_name, (o.verification_status = 'verified') as seller_verified,
             (select avg(score)::float from ratings r where r.rated_org_id = o.id) as rating,
             (select storage_path from lot_photos p where p.lot_id = l.id order by position limit 1) as photo,
+            (select blur from lot_photos p where p.lot_id = l.id order by position limit 1) as photo_blur,
             (select (rp.new_price_min_eur_t + rp.new_price_max_eur_t) / 2.0 from reference_prices rp where rp.material = l.material and rp.form is null limit 1) as new_mid,
             (${fav} is not null and exists (select 1 from favorites fv where fv.lot_id = l.id and fv.organization_id = ${fav})) as favorite
      from lots l join organizations o on o.id = l.seller_org_id
