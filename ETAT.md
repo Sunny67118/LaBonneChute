@@ -7,10 +7,7 @@ Le MVP complet est livré et fonctionne **sans aucune clé** (modes dégradés s
 - `npm run check` : lint, types, 37 tests unitaires et d'intégration ;
 - `npm run test:e2e` : parcours A complet et navigation de toutes les pages pour les trois rôles.
 
-**Dépôt distant : non configuré.** L'URL du dépôt n'a pas été fournie (`[URL DU DÉPÔT GIT]` dans le prompt). Les commits sont **locaux uniquement**. Pour pousser :
-```bash
-git remote add origin <url> && git push -u origin main
-```
+**Dépôt distant :** `origin` = https://github.com/Sunny67118/LaBonneChute.git, branche `main`. Reprise sur un autre poste : `git clone https://github.com/Sunny67118/LaBonneChute.git`, puis suivre « Relancer » ci-dessous.
 
 ## Étapes du § 13
 - [x] 1. Squelette Next.js, base (PGlite/Postgres), auth, organisations/rôles, RLS, design system
@@ -43,6 +40,5 @@ npx playwright install chromium && npm run test:e2e
 - Stripe n'a pas été testé avec de vraies clés de test ; le paiement simulé suit les mêmes étapes.
 
 ## Prochaine action exacte
-1. Configurer le dépôt distant et pousser (`git push -u origin main`).
-2. Créer un compte Stripe en mode test et dérouler le § 4 du README (webhooks), puis rejouer le parcours A avec un vrai Checkout.
-3. Faire valider les points de LIMITES.md § 1 (juriste, expert-comptable, facteurs ADEME).
+1. Créer un compte Stripe en mode test et dérouler le § 4 du README (webhooks), puis rejouer le parcours A avec un vrai Checkout.
+2. Faire valider les points de LIMITES.md § 1 (juriste, expert-comptable, facteurs ADEME).
