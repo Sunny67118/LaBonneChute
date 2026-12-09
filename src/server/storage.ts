@@ -2,15 +2,25 @@ import "server-only";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { hmac, randomToken, safeEqual } from "./crypto";
+import { getDb, type BaseQueryable } from "./db";
 
 /**
  * Stockage de fichiers privés (photos, PDF).
  * - SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY → Supabase Storage (bucket privé SUPABASE_BUCKET, défaut "lbc-private").
- * - sinon → disque local (.data/storage). Accès toujours via URL signée à durée limitée.
+ * - sinon, si DATABASE_URL est renseigné → table `stored_files` en base (hébergement sans disque persistant : Vercel).
+ * - sinon → disque local (.data/storage).
+ * STORAGE_DRIVER=supabase|db|local force un choix. Accès toujours via URL signée à durée limitée.
  */
 
 const LOCAL_ROOT = process.env.STORAGE_DIR ?? path.join(process.cwd(), ".data", "storage");
-const isSupabaseStorage = () => Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+type Driver = "supabase" | "db" | "local";
+function driver(): Driver {
+  const forced = process.env.STORAGE_DRIVER;
+  if (forced === "supabase" || forced === "db" || forced === "local") return forced;
+  if (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) return "supabase";
+  return process.env.DATABASE_URL ? "db" : "local";
+}
+export const storageDriverLabel = () => ({ supabase: "Supabase Storage", db: "Base de données", local: "Disque local" })[driver()];
 const bucket = () => process.env.SUPABASE_BUCKET || "lbc-private";
 
 export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
@@ -27,9 +37,14 @@ export function sniffMime(buf: Buffer): string | null {
   return null;
 }
 
-export async function putFile(prefix: string, buf: Buffer, ext: string, contentType: string): Promise<string> {
+/** `q` : transaction en cours (pilote « db »), pour que le fichier soit écrit dans la même transaction. */
+export async function putFile(prefix: string, buf: Buffer, ext: string, contentType: string, q?: BaseQueryable): Promise<string> {
   const key = `${prefix}/${Date.now()}-${randomToken(8)}.${ext}`;
-  if (isSupabaseStorage()) {
+  if (driver() === "db") {
+    await (q ?? (await getDb())).query("insert into stored_files(key, content_type, data) values ($1, $2, $3)", [key, contentType, buf]);
+    return key;
+  }
+  if (driver() === "supabase") {
     const res = await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${bucket()}/${key}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": contentType },
@@ -46,7 +61,12 @@ export async function putFile(prefix: string, buf: Buffer, ext: string, contentT
 
 export async function getFile(key: string): Promise<Buffer> {
   if (key.includes("..")) throw new Error("Chemin invalide");
-  if (isSupabaseStorage()) {
+  if (driver() === "db") {
+    const row = await (await getDb()).one<{ data: Buffer | Uint8Array }>("select data from stored_files where key = $1", [key]);
+    if (!row) throw new Error("Fichier introuvable");
+    return Buffer.from(row.data);
+  }
+  if (driver() === "supabase") {
     const res = await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${bucket()}/${key}`, {
       headers: { Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}` },
     });

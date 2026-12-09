@@ -11,7 +11,7 @@ import path from "node:path";
 
 export type Row = Record<string, unknown>;
 
-interface BaseQueryable {
+export interface BaseQueryable {
   query<T = Row>(sql: string, params?: unknown[]): Promise<T[]>;
 }
 

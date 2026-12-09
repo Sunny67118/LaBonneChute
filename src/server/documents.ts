@@ -33,7 +33,7 @@ export async function storeDocument(
   q: Queryable,
   d: { kind: string; number: string; orgId: string | null; txId: string | null; bytes: Buffer; variant?: string },
 ) {
-  const path = await putFile(`documents/${d.kind}`, d.bytes, "pdf", "application/pdf");
+  const path = await putFile(`documents/${d.kind}`, d.bytes, "pdf", "application/pdf", q);
   const rows = await q.query<{ id: string }>(
     `insert into documents(kind, organization_id, transaction_id, number, storage_path, sha256, template_variant)
      values ($1,$2,$3,$4,$5,$6,$7) returning id`,

@@ -1,3 +1,4 @@
+import { storageDriverLabel } from "@/server/storage";
 import { getDb } from "@/server/db";
 import { Card, PageHeader } from "@/components/ui";
 import { isStripeEnabled } from "@/server/stripe";
@@ -18,7 +19,7 @@ export default async function Page() {
     ["Paiement", isStripeEnabled(), isStripeEnabled() ? "Stripe (mode test)" : "Paiement SIMULÉ (pas de clé Stripe)"],
     ["Reconnaissance photo", Boolean(process.env.ANTHROPIC_API_KEY), process.env.ANTHROPIC_API_KEY ? "API Claude" : "Mode dégradé (formulaire pré-rempli)"],
     ["E-mails", Boolean(process.env.RESEND_API_KEY), process.env.RESEND_API_KEY ? "Resend" : "Console + journal admin"],
-    ["Stockage", Boolean(process.env.SUPABASE_URL), process.env.SUPABASE_URL ? "Supabase Storage" : "Disque local"],
+    ["Stockage", storageDriverLabel() !== "Disque local", storageDriverLabel()],
     ["Trackdéchets", process.env.TRACKDECHETS_MODE === "api", process.env.TRACKDECHETS_MODE ?? "désactivé"],
   ];
   return (
