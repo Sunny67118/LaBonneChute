@@ -16,6 +16,17 @@ export interface SessionUser {
   email: string;
   full_name: string | null;
   is_admin: boolean;
+  /** Préférence d'interface (mode Vendre / Acheter) — pas un droit. */
+  last_mode: "sell" | "buy" | null;
+}
+
+export type UiMode = "sell" | "buy";
+
+/** Mode par défaut : préférence mémorisée si l'organisation le permet, sinon le côté disponible. */
+export function defaultMode(user: SessionUser, org: Pick<Org, "can_sell" | "can_buy">): UiMode {
+  if (user.last_mode === "buy" && org.can_buy) return "buy";
+  if (user.last_mode === "sell" && org.can_sell) return "sell";
+  return org.can_sell ? "sell" : "buy";
 }
 
 export interface Org {
@@ -100,7 +111,7 @@ export const getCtx = cache(async (): Promise<Ctx | null> => {
   if (!token) return null;
   const db = await getDb();
   const user = await db.one<SessionUser>(
-    `select u.id, u.email, u.full_name, u.is_admin from sessions s join users u on u.id = s.user_id
+    `select u.id, u.email, u.full_name, u.is_admin, u.last_mode from sessions s join users u on u.id = s.user_id
      where s.token_hash = $1 and s.expires_at > now()`,
     [sha256(token)],
   );
@@ -136,7 +147,7 @@ export async function requireOrg(): Promise<Ctx & { org: Org }> {
 
 export async function requireAdmin(): Promise<Ctx> {
   const ctx = await requireUser();
-  if (!ctx.user.is_admin) redirect("/tableau-de-bord");
+  if (!ctx.user.is_admin) redirect("/app");
   return ctx;
 }
 

@@ -1,7 +1,7 @@
 import { getDb } from "@/server/db";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, Table } from "@/components/ui";
 import { dateFr } from "@/lib/format";
-import { prospectAction } from "../../actions/admin";
+import { prospectAction } from "@/app/actions/admin";
 
 const STATUS: Record<string, string> = { a_visiter: "À visiter", demo_faite: "Démo faite", inscrite: "Inscrite", active: "Active" };
 const CHANNEL: Record<string, string> = { visite_usine: "Visite d'usine", cci_federation: "CCI / fédération", salon: "Salon", editeur_erp: "Éditeur ERP", bouche_a_oreille: "Bouche-à-oreille", autre: "Autre" };

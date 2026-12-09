@@ -25,31 +25,31 @@ export async function buyAction(fd: FormData) {
 export async function simulatePaymentAction(fd: FormData) {
   const ctx = await requireOrg();
   const txId = str(fd, "tx_id");
-  await runAction(`/paiement/${txId}`, async () => {
+  await runAction(`/app/acheter/paiement/${txId}`, async () => {
     if (await getStripe()) throw new BusinessError("Le paiement simulé est désactivé lorsque Stripe est configuré.");
     const db = await getDb();
     const tx = await db.one<{ buyer_org_id: string }>("select buyer_org_id from transactions where id = $1", [txId]);
     if (!tx || tx.buyer_org_id !== ctx.org.id) throw new BusinessError("Transaction introuvable.");
     await markPaid(txId);
-    return withOk(`/achats/${txId}`, "Paiement simulé confirmé. Les documents sont générés.");
+    return withOk(`/app/acheter/achats/${txId}`, "Paiement simulé confirmé. Les documents sont générés.");
   });
 }
 
 export async function confirmReceptionAction(fd: FormData) {
   const ctx = await requireOrg();
   const txId = str(fd, "tx_id");
-  await runAction(`/achats/${txId}`, async () => {
+  await runAction(`/app/acheter/achats/${txId}`, async () => {
     const kg = Number(str(fd, "actual_weight_kg").replace(",", "."));
     const r = await confirmReception(txId, ctx.org.id, kg, ctx.user.id);
-    revalidatePath(`/achats/${txId}`);
-    return withOk(`/achats/${txId}`, r.released ? "Réception confirmée, paiement libéré au vendeur. Merci !" : `Réception confirmée. ${r.reason ?? ""}`);
+    revalidatePath(`/app/acheter/achats/${txId}`);
+    return withOk(`/app/acheter/achats/${txId}`, r.released ? "Réception confirmée, paiement libéré au vendeur. Merci !" : `Réception confirmée. ${r.reason ?? ""}`);
   });
 }
 
 export async function markDeliveredAction(fd: FormData) {
   const ctx = await requireOrg();
   const txId = str(fd, "tx_id");
-  await runAction(`/ventes/${txId}`, async () => {
+  await runAction(`/app/vendre/ventes/${txId}`, async () => {
     const db = await getDb();
     const tx = await db.one<{ seller_org_id: string; status: string; lot_id: string; logistics: string }>("select seller_org_id, status, lot_id, logistics from transactions where id = $1", [txId]);
     if (!tx || tx.seller_org_id !== ctx.org.id) throw new BusinessError("Transaction introuvable.");
@@ -58,14 +58,14 @@ export async function markDeliveredAction(fd: FormData) {
     await db.query("update lots set status = 'livre', updated_at = now() where id = $1 and status = 'paye'", [tx.lot_id]);
     await db.query("update shipments set status = 'livre', updated_at = now() where transaction_id = $1", [txId]);
     await audit("transaction.delivered", { userId: ctx.user.id, orgId: ctx.org.id, targetType: "transaction", targetId: txId });
-    return withOk(`/ventes/${txId}`, "Livraison signalée. L'acheteur doit confirmer la réception.");
+    return withOk(`/app/vendre/ventes/${txId}`, "Livraison signalée. L'acheteur doit confirmer la réception.");
   });
 }
 
 export async function openDisputeAction(fd: FormData) {
   const ctx = await requireOrg();
   const txId = str(fd, "tx_id");
-  const back = str(fd, "back") || `/achats/${txId}`;
+  const back = str(fd, "back") || `/app/acheter/achats/${txId}`;
   await runAction(back, async () => {
     const reason = str(fd, "reason");
     if (reason.length < 10) throw new BusinessError("Décrivez le problème (10 caractères minimum).");

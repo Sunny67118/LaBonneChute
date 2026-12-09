@@ -11,7 +11,7 @@ import { BusinessError } from "@/server/transactions";
 
 export async function declareLotAction(fd: FormData) {
   const ctx = await requireOrg();
-  await runAction("/declarer", async () => {
+  await runAction("/app/vendre/declarer", async () => {
     if (!ctx.org.can_sell) throw new BusinessError("Profil vendeur requis.");
     const photoPaths = (JSON.parse(str(fd, "photo_paths") || "[]") as string[]).filter((p) => p.startsWith(`lot-photos/${ctx.org.id}/`));
     if (photoPaths.length === 0) throw new BusinessError("Photos obligatoires : ajoutez au moins une photo.");
@@ -46,7 +46,7 @@ export async function declareLotAction(fd: FormData) {
         ctx.org.id,
       ]);
     }
-    return withOk(`/lots/${lot.id}`, publish ? "Lot publié ! Les acheteurs proches sont prévenus." : "Brouillon enregistré.");
+    return withOk(`/app/vendre/lots/${lot.id}`, publish ? "Lot publié ! Les acheteurs proches sont prévenus." : "Brouillon enregistré.");
   });
 }
 
@@ -63,7 +63,7 @@ async function ownLot(lotId: string, orgId: string) {
 export async function updateLotAction(fd: FormData) {
   const ctx = await requireOrg();
   const id = str(fd, "id");
-  await runAction(`/lots/${id}`, async () => {
+  await runAction(`/app/vendre/lots/${id}`, async () => {
     const lot = await ownLot(id, ctx.org.id);
     if (!["brouillon", "publie", "expire"].includes(lot.status)) throw new BusinessError("Ce lot ne peut plus être modifié (vente en cours).");
     const input = LotInputSchema.partial().parse({
@@ -87,8 +87,8 @@ export async function updateLotAction(fd: FormData) {
       [id, input.title ?? null, weight, price, lotTotalCents(weight, price), input.description ?? null, input.dimensions ?? null, input.packaging ?? null, input.legal_qualification ?? null, input.condition ?? null],
     );
     await audit("lot.update", { userId: ctx.user.id, orgId: ctx.org.id, targetType: "lot", targetId: id });
-    revalidatePath(`/lots/${id}`);
-    return withOk(`/lots/${id}`, sugg.warning ? `Modifications enregistrées. ${sugg.warning}` : "Modifications enregistrées.");
+    revalidatePath(`/app/vendre/lots/${id}`);
+    return withOk(`/app/vendre/lots/${id}`, sugg.warning ? `Modifications enregistrées. ${sugg.warning}` : "Modifications enregistrées.");
   });
 }
 
@@ -96,12 +96,12 @@ export async function lotStatusAction(fd: FormData) {
   const ctx = await requireOrg();
   const id = str(fd, "id");
   const to = str(fd, "to");
-  await runAction(`/lots/${id}`, async () => {
+  await runAction(`/app/vendre/lots/${id}`, async () => {
     const lot = await ownLot(id, ctx.org.id);
     if (to === "publie") await publishLot(lot.id);
     else if (to === "annule" || to === "brouillon") await setLotStatus(lot.id, to);
     else throw new BusinessError("Action non autorisée.");
     await audit(`lot.${to}`, { userId: ctx.user.id, orgId: ctx.org.id, targetType: "lot", targetId: id });
-    return withOk(`/lots/${id}`, to === "publie" ? "Lot publié." : to === "annule" ? "Lot retiré." : "Lot repassé en brouillon.");
+    return withOk(`/app/vendre/lots/${id}`, to === "publie" ? "Lot publié." : to === "annule" ? "Lot retiré." : "Lot repassé en brouillon.");
   });
 }

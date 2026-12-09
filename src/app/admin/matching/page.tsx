@@ -3,7 +3,7 @@ import { getDb } from "@/server/db";
 import { findEligibleBuyers, type LotRow } from "@/server/lots";
 import { Badge, Button, Card, EmptyState, Flash, Input, PageHeader, Select } from "@/components/ui";
 import { dateFr, eur, materialLabel, num, weight } from "@/lib/format";
-import { matchingContactAction } from "../../actions/admin";
+import { matchingContactAction } from "@/app/actions/admin";
 
 /** Matching assisté (phase pilote) : lots publiés sans acheteur, acheteurs ciblables, journal des contacts. */
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {

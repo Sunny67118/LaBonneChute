@@ -25,7 +25,7 @@ async function clientIp() {
   return h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
 }
 
-const safeNext = (n: string) => (n.startsWith("/") && !n.startsWith("//") ? n : "/tableau-de-bord");
+const safeNext = (n: string) => (n.startsWith("/") && !n.startsWith("//") ? n : "/app");
 
 export async function loginAction(fd: FormData) {
   const next = safeNext(str(fd, "next"));
@@ -68,7 +68,7 @@ export async function switchOrgAction(fd: FormData) {
   const ctx = await requireUser();
   const id = str(fd, "orgId");
   if (ctx.orgs.some((o) => o.id === id)) await setActiveOrg(id);
-  redirect(str(fd, "next") === "/declarer" ? "/declarer" : "/tableau-de-bord");
+  redirect(str(fd, "next") === "/app/vendre/declarer" ? "/app/vendre/declarer" : "/app");
 }
 
 const SignupSchema = z.object({
@@ -138,7 +138,7 @@ export async function signupAction(fd: FormData) {
     ]);
     await createSession(user!.id);
     const r = await createOrganization(user!.id, fd);
-    return r.geocoded ? "/onboarding?etape=pret" : "/parametres?erreur=" + encodeURIComponent("Adresse non trouvée : corrigez-la pour activer la mise en relation locale.");
+    return r.geocoded ? "/onboarding?etape=pret" : "/app/compte?erreur=" + encodeURIComponent("Adresse non trouvée : corrigez-la pour activer la mise en relation locale.");
   });
 }
 

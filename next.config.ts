@@ -40,6 +40,31 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Espace unique /app : les anciennes routes vendeur/acheter redirigent (308) — liens d'e-mails et de notifications compris.
+  async redirects() {
+    const moves: [string, string][] = [
+      ["/tableau-de-bord", "/app"],
+      ["/declarer", "/app/vendre/declarer"],
+      ["/lots", "/app/vendre/lots"],
+      ["/ventes", "/app/vendre/ventes"],
+      ["/import", "/app/vendre/import"],
+      ["/integrations", "/app/vendre/integrations"],
+      ["/qr-imprimer", "/app/vendre/qr"],
+      ["/achats", "/app/acheter/achats"],
+      ["/paiement", "/app/acheter/paiement"],
+      ["/alertes", "/app/acheter/alertes"],
+      ["/documents", "/app/documents"],
+      ["/impact", "/app/impact"],
+      ["/notifications", "/app/notifications"],
+      ["/abonnement", "/app/abonnement"],
+      ["/parametres", "/app/compte"],
+    ];
+    return moves.flatMap(([from, to]) => [
+      { source: from, destination: to, permanent: true },
+      // /declarer/qr/:token reste une page publique (QR d'atelier)
+      ...(from === "/declarer" ? [] : [{ source: `${from}/:path*`, destination: `${to}/:path*`, permanent: true }]),
+    ]);
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

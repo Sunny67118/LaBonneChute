@@ -369,7 +369,7 @@ export async function seed(db: Db | Queryable) {
     await q.query("insert into prospects(company_name, city, sector, channel, status, notes) values ($1,$2,$3,$4,$5,'Contact fictif — données de démonstration')", p);
 
   // Notifications de bienvenue
-  await q.query("insert into notifications(organization_id, kind, title, body, link) values ($1,'welcome','Bienvenue sur La Bonne Chute','Déclarez votre première chute en une photo.','/declarer')", [demoSeller]);
+  await q.query("insert into notifications(organization_id, kind, title, body, link) values ($1,'welcome','Bienvenue sur La Bonne Chute','Déclarez votre première chute en une photo.','/app/vendre/declarer')", [demoSeller]);
 
   // Certificats d'impact (vendeur démo + un vendeur abonné)
   const year = new Date().getFullYear();

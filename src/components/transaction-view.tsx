@@ -35,7 +35,7 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
     db.one<{ carrier_name: string; tracking_ref: string | null; status: string; cost_cents: string }>("select * from shipments where transaction_id = $1", [txId]),
   ]);
   const paid = tx.paid_at != null;
-  const back = role === "buyer" ? `/achats/${txId}` : `/ventes/${txId}`;
+  const back = role === "buyer" ? `/app/acheter/achats/${txId}` : `/app/vendre/ventes/${txId}`;
   const canReceive = role === "buyer" && ["paye", "a_retirer", "livre"].includes(tx.status);
   const canDispute = ["paye", "a_retirer", "livre", "receptionne"].includes(tx.status) && !tx.released_at;
   const canRate = ["libere", "rembourse_partiel", "receptionne"].includes(tx.status) && !myRating;
@@ -54,7 +54,7 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
               );
             })}
           </ol>
-          {tx.status === "en_attente_paiement" && role === "buyer" && <div className="mt-3"><Alert>Paiement non finalisé. <Link className="font-semibold underline" href={`/paiement/${tx.id}`}>Payer maintenant</Link></Alert></div>}
+          {tx.status === "en_attente_paiement" && role === "buyer" && <div className="mt-3"><Alert>Paiement non finalisé. <Link className="font-semibold underline" href={`/app/acheter/paiement/${tx.id}`}>Payer maintenant</Link></Alert></div>}
           {tx.auto_release_at && !tx.released_at && tx.status !== "litige" && <p className="mt-3 text-sm text-muted">Sans litige, le paiement sera libéré automatiquement le {dateFr(tx.auto_release_at)}.</p>}
         </Card>
         {dispute && (
@@ -142,7 +142,7 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
               ))}
             </ul>
           )}
-          {role === "seller" && paid && <Link href="/documents" className="mt-2 block text-sm underline">Registre des déchets →</Link>}
+          {role === "seller" && paid && <Link href="/app/documents" className="mt-2 block text-sm underline">Registre des déchets →</Link>}
         </Card>
         {canDispute && (
           <Card>

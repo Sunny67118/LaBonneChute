@@ -2,7 +2,7 @@ import { getDb } from "@/server/db";
 import { signedUrl } from "@/server/storage";
 import { Badge, Button, Card, EmptyState, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { dateFr, eur } from "@/lib/format";
-import { disputeArbitrageAction, resolveDisputeAction } from "../../actions/admin";
+import { disputeArbitrageAction, resolveDisputeAction } from "@/app/actions/admin";
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;

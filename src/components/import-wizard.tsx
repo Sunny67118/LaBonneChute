@@ -38,7 +38,7 @@ export function ImportWizard({ fields }: { fields: { key: string; label: string;
   return (
     <div className="flex flex-col gap-4">
       {error && <Alert tone="red">{error}</Alert>}
-      {done && <Alert tone="green">{done.imported} lot(s) importé(s) et publié(s). {done.errors.length > 0 && `${done.errors.length} ligne(s) ignorée(s).`} <Link className="underline" href="/lots">Voir mes lots →</Link></Alert>}
+      {done && <Alert tone="green">{done.imported} lot(s) importé(s) et publié(s). {done.errors.length > 0 && `${done.errors.length} ligne(s) ignorée(s).`} <Link className="underline" href="/app/vendre/lots">Voir mes lots →</Link></Alert>}
       <Card>
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border p-8 text-center hover:border-orange"
           onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) upload(f); }}>

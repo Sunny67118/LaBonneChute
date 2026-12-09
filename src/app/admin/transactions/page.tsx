@@ -3,7 +3,7 @@ import { Badge, Button, Flash, PageHeader, Table } from "@/components/ui";
 import { TxStatusBadge } from "@/components/status-badges";
 import { dateFr, eur } from "@/lib/format";
 import type { TxStatus } from "@/lib/lot-status";
-import { adminReleaseAction } from "../../actions/admin";
+import { adminReleaseAction } from "@/app/actions/admin";
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;

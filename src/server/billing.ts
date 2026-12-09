@@ -34,7 +34,7 @@ export async function changePlan(org: Org, plan: PlanCode, userId: string): Prom
       [org.id, plan, trial ? "trialing" : "active", trial ? new Date(Date.now() + 30 * 86400_000) : null, plan === "connecte"],
     );
     await audit("subscription.change", { userId, orgId: org.id, details: { plan, simulated: true } });
-    await notify(org.id, { kind: "subscription", title: `Formule ${p.label} activée (simulation)`, body: trial ? "Premier mois offert." : undefined, link: "/abonnement" });
+    await notify(org.id, { kind: "subscription", title: `Formule ${p.label} activée (simulation)`, body: trial ? "Premier mois offert." : undefined, link: "/app/abonnement" });
     return { simulated: true };
   }
 
@@ -85,7 +85,7 @@ export async function connectOnboardingUrl(org: Org, userId: string): Promise<{ 
   if (!stripe) {
     await db.query("update organizations set stripe_onboarded = true, stripe_account_id = coalesce(stripe_account_id, 'acct_simule_' || substr(id::text, 1, 8)) where id = $1", [org.id]);
     await audit("connect.onboarded", { userId, orgId: org.id, details: { simulated: true } });
-    return { url: "/parametres?connect=simule", simulated: true };
+    return { url: "/app/compte?connect=simule", simulated: true };
   }
   let account = org.stripe_account_id;
   if (!account) {

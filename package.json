@@ -21,8 +21,10 @@
     "@electric-sql/pglite": "^0.6.3",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
+    "gsap": "^3.15.1",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.89.0",
+    "motion": "^15.0.2",
     "next": "16.5.1",
     "pdf-lib": "^1.17.1",
     "pg": "^8.23.1",
@@ -36,6 +38,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/bcryptjs": "^2.4.6",

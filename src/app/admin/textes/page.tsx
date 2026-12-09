@@ -1,6 +1,6 @@
 import { getDb } from "@/server/db";
 import { Button, Card, Field, Flash, Input, PageHeader, Textarea } from "@/components/ui";
-import { legalTextAction } from "../../actions/admin";
+import { legalTextAction } from "@/app/actions/admin";
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;

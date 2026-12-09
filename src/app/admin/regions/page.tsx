@@ -1,7 +1,7 @@
 import { getDb } from "@/server/db";
 import { Badge, Button, Card, Field, Flash, Input, PageHeader, Select, Table } from "@/components/ui";
 import { eur } from "@/lib/format";
-import { regionAction } from "../../actions/admin";
+import { regionAction } from "@/app/actions/admin";
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;

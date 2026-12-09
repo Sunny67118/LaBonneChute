@@ -15,18 +15,27 @@ export async function audit(
 }
 
 /** Notification in-app (+ e-mail aux membres de l'organisation si demandé). */
+/** Rattache une notification au mode Vendre / Acheter (filtre du centre de notifications). */
+export function notificationScope(link?: string | null): "sell" | "buy" | "system" {
+  if (!link) return "system";
+  if (link.startsWith("/app/vendre")) return "sell";
+  if (link.startsWith("/app/acheter") || link.startsWith("/catalogue")) return "buy";
+  return "system";
+}
+
 export async function notify(
   orgId: string,
   n: { kind: string; title: string; body?: string; link?: string; email?: boolean },
   q?: Queryable,
 ) {
   const db = q ?? (await getDb());
-  await db.query("insert into notifications(organization_id, kind, title, body, link) values ($1,$2,$3,$4,$5)", [
+  await db.query("insert into notifications(organization_id, kind, title, body, link, scope) values ($1,$2,$3,$4,$5,$6)", [
     orgId,
     n.kind,
     n.title,
     n.body ?? null,
     n.link ?? null,
+    notificationScope(n.link),
   ]);
   if (n.email) {
     const members = await db.query<{ email: string }>(
