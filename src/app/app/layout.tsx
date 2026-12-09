@@ -47,4 +47,4 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   );
 }
 
-const themeOf = (v?: string) => (v === "light" || v === "system" ? v : "dark");
+const themeOf = (v?: string) => (v === "dark" || v === "system" ? v : "light");

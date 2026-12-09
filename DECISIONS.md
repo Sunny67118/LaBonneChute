@@ -146,3 +146,6 @@ Décisions prises sans validation préalable, comme demandé par le cahier des c
 - **« Temps réel » par interrogation toutes les 5 s** (seulement onglet visible) plus BroadcastChannel entre onglets, au lieu de Supabase Realtime : l'application n'expose pas de client Supabase au navigateur et la base de production est Neon. Mise à jour optimiste au clic, corrigée par la réponse du serveur.
 - Barre rapide au survol/focus (bouton « Réagir au message », donc aussi au clavier) ou appui long sur mobile ; « + » ouvre le sélecteur complet ; Échap ferme. Petit rebond désactivé si `prefers-reduced-motion`.
 - **Notification de réaction non implémentée** (marquée optionnelle) : elle ajouterait du bruit aux notifications existantes ; à ajouter avec un réglage dédié si les utilisateurs la demandent.
+
+## Thème clair par défaut (9 décembre 2026)
+- À la demande du propriétaire, le site s'ouvre en **clair** (visiteurs, nouveaux comptes, `/app` et `/admin`). Les comptes existants, qui n'avaient que l'ancienne valeur par défaut « sombre », passent en clair (migration `0012`). Chacun peut toujours choisir « Sombre » ou « Système » dans son menu profil, et ce choix reste mémorisé sur le compte.

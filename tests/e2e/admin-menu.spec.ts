@@ -13,18 +13,20 @@ test("admin : menu profil, thème mémorisé sur le compte, quitter l'administra
   await page.goto("/admin");
   await page.getByLabel("Menu du compte administrateur").click();
   await expect(page.getByText("Administrateur", { exact: true })).toBeVisible();
-  await page.getByRole("radio", { name: "Clair" }).click();
+  // Clair par défaut
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByRole("radio", { name: "Sombre" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.waitForTimeout(500);
-  // Le choix suit l'utilisateur : nouvel appareil (cookies effacés) → reconnexion → thème clair
+  // Le choix suit l'utilisateur : nouvel appareil (cookies effacés) → reconnexion → thème sombre
   await context.clearCookies();
   await login(page, "admin@demo");
   await page.goto("/admin");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  // remet le thème sombre pour les autres tests
-  await page.getByLabel("Menu du compte administrateur").click();
-  await page.getByRole("radio", { name: "Sombre" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // remet le thème clair (défaut) pour les autres tests
+  await page.getByLabel("Menu du compte administrateur").click();
+  await page.getByRole("radio", { name: "Clair" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.getByRole("link", { name: "Quitter l'administration" }).click();
   await page.waitForURL(/\/app/);
   await page.goto("/admin");

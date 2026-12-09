@@ -19,7 +19,7 @@ export async function activateSideAction(fd: FormData) {
 
 /** Thème d'affichage : Système / Sombre / Clair (cookie, aucune donnée personnelle). */
 export type ThemePref = "system" | "dark" | "light";
-const asTheme = (v: unknown): ThemePref => (v === "light" || v === "system" ? v : "dark");
+const asTheme = (v: unknown): ThemePref => (v === "dark" || v === "system" ? v : "light");
 
 /** Thème : un seul réglage par utilisateur (base) + cookie (rendu serveur sans scintillement). */
 export async function saveThemeAction(theme: ThemePref): Promise<ThemePref> {

@@ -11,7 +11,7 @@ import { AdminProfileMenu } from "./profile-menu";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const ctx = await requireAdmin();
   const t = (await cookies()).get("lbc_theme")?.value;
-  const theme = t === "light" || t === "system" ? t : "dark";
+  const theme = t === "dark" || t === "system" ? t : "light";
   return (
     <>
       <header className="glass sticky top-0 z-40 border-b border-line">

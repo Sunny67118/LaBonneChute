@@ -21,12 +21,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
-export const viewport: Viewport = { themeColor: "#0e1114", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#f6f7f8", width: "device-width", initialScale: 1 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const pref = (await cookies()).get("lbc_theme")?.value;
   const nonce = (await headers()).get("x-nonce") ?? undefined;
-  const theme = pref === "light" || pref === "system" ? pref : "dark";
+  const theme = pref === "dark" || pref === "system" ? pref : "light";
   return (
     <html lang="fr" data-theme={theme} className={`${inter.variable} ${display.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">

@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const db = await getDb();
   const members = await db.query<{ email: string; full_name: string | null; role: string }>("select u.email, u.full_name, m.role from memberships m join users u on u.id = m.user_id where m.organization_id = $1", [org.id]);
   const themeCookie = (await cookies()).get("lbc_theme")?.value;
-  const theme = themeCookie === "light" || themeCookie === "system" ? themeCookie : "dark";
+  const theme = themeCookie === "dark" || themeCookie === "system" ? themeCookie : "light";
   const qrSvg = await makeQr(canonicalUrl("/app/vendre/declarer"), 180);
   return (
     <div className="grid gap-6 lg:grid-cols-2">
