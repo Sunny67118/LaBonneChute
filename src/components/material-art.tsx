@@ -133,7 +133,7 @@ export function MaterialArt({ material, form, seed, className, label }: { materi
   }
 
   return (
-    <svg viewBox="0 0 300 220" className={clsx("block h-full w-full", className)} role="img" aria-label={label ?? `Illustration ${material}${form ? ` — ${form}` : ""}`} style={{ ["--mat" as string]: color }}>
+    <svg viewBox="0 0 300 220" className={clsx("block shrink-0", !/(^|\s)h-/.test(className ?? "") && "h-full", !/(^|\s)w-/.test(className ?? "") && "w-full", className)} role="img" aria-label={label ?? `Illustration ${material}${form ? ` — ${form}` : ""}`} style={{ ["--mat" as string]: color }}>
       <defs>
         <pattern id={`g-${seed.slice(0, 8)}`} width="20" height="20" patternUnits="userSpaceOnUse">
           <path d="M20 0H0V20" fill="none" stroke="var(--grid-line)" strokeWidth="1" />

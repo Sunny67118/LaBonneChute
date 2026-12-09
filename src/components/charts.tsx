@@ -39,7 +39,7 @@ export function Sparkline({ values, color = "var(--accent)", className }: { valu
         </linearGradient>
       </defs>
       <path d={`${line} L${w - 2},${h} L2,${h} Z`} fill={`url(#${id})`} className="rise" />
-      <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" vectorEffect="non-scaling-stroke" pathLength={1} className="draw" style={{ ["--len" as string]: 1 }} />
+      <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" pathLength={1} className="draw" style={{ ["--len" as string]: 1 }} />
     </svg>
   );
 }

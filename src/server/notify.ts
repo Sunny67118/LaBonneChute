@@ -25,7 +25,7 @@ export function notificationScope(link?: string | null): "sell" | "buy" | "syste
 
 export async function notify(
   orgId: string,
-  n: { kind: string; title: string; body?: string; link?: string; email?: boolean },
+  n: { kind: string; title: string; body?: string; link?: string; email?: boolean; scope?: "sell" | "buy" | "system" },
   q?: Queryable,
 ) {
   const db = q ?? (await getDb());
@@ -35,7 +35,7 @@ export async function notify(
     n.title,
     n.body ?? null,
     n.link ?? null,
-    notificationScope(n.link),
+    n.scope ?? notificationScope(n.link),
   ]);
   if (n.email) {
     const members = await db.query<{ email: string }>(

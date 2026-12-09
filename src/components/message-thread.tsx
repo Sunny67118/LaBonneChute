@@ -1,3 +1,5 @@
+import clsx from "clsx";
+import { EyeOff, Send } from "lucide-react";
 import { getDb } from "@/server/db";
 import { sendMessageAction } from "@/app/actions/messages";
 import { Button, Textarea } from "./ui";
@@ -11,23 +13,33 @@ export async function MessageThread({ lotId, buyerOrgId, viewerOrgId, back }: { 
     [lotId, buyerOrgId],
   );
   return (
-    <div className="flex flex-col gap-3">
-      <ul className="flex max-h-80 flex-col gap-2 overflow-y-auto">
-        {msgs.length === 0 && <li className="text-sm text-muted">Aucun message. Posez vos questions sur la matière, l&apos;enlèvement…</li>}
-        {msgs.map((m) => (
-          <li key={m.id} className={`max-w-[85%] rounded-lg px-3 py-2 text-sm ${m.sender_org_id === viewerOrgId ? "self-end bg-green-soft" : "self-start bg-background"}`}>
-            <p className="text-xs text-muted">{m.name} — {dateFr(m.created_at, true)}</p>
-            <p className="whitespace-pre-line">{m.body}</p>
-          </li>
-        ))}
+    <div className="flex flex-1 flex-col gap-3">
+      <ul className="flex max-h-[28rem] flex-1 flex-col gap-2 overflow-y-auto" aria-live="polite">
+        {msgs.length === 0 && <li className="text-sm text-text-2">Aucun message. Posez vos questions sur la matière, l&apos;enlèvement…</li>}
+        {msgs.map((m) => {
+          const mine = m.sender_org_id === viewerOrgId;
+          return (
+            <li key={m.id} className={clsx("rise max-w-[85%] rounded-2xl px-3.5 py-2 text-sm", mine ? "self-end rounded-br-md bg-accent/15" : "self-start rounded-bl-md border border-line bg-bg-1")}>
+              <p className="text-xs text-text-3">{mine ? "Vous" : m.name} · {dateFr(m.created_at, true)}</p>
+              <p className="whitespace-pre-line">{m.body}</p>
+              {m.masked && (
+                <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-text-3">
+                  <EyeOff aria-hidden className="h-3 w-3" /> coordonnées masquées avant paiement
+                </p>
+              )}
+            </li>
+          );
+        })}
       </ul>
-      <form action={sendMessageAction} className="flex flex-col gap-2">
+      <form action={sendMessageAction} className="flex items-end gap-2">
         <input type="hidden" name="lot_id" value={lotId} />
         <input type="hidden" name="buyer_org_id" value={buyerOrgId} />
         <input type="hidden" name="back" value={back} />
         <label htmlFor={`msg-${buyerOrgId}`} className="sr-only">Votre message</label>
-        <Textarea id={`msg-${buyerOrgId}`} name="body" required placeholder="Votre message (les coordonnées sont masquées avant paiement)" className="min-h-16" />
-        <Button type="submit" variant="secondary">Envoyer</Button>
+        <Textarea id={`msg-${buyerOrgId}`} name="body" required placeholder="Votre message (les coordonnées sont masquées avant paiement)" className="min-h-12 flex-1" />
+        <Button type="submit" aria-label="Envoyer">
+          <Send aria-hidden className="h-4 w-4" /> <span className="hidden sm:inline">Envoyer</span>
+        </Button>
       </form>
     </div>
   );
