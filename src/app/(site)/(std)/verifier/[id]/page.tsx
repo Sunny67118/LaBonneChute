@@ -1,4 +1,5 @@
 import { getDb } from "@/server/db";
+import { BadgeCheck } from "lucide-react";
 import { Alert, Badge, Card, PageHeader } from "@/components/ui";
 import { dateFr, materialLabel, num } from "@/lib/format";
 
@@ -16,7 +17,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!c) return <div className="max-w-xl"><PageHeader title="Vérification de certificat" /><Alert tone="red">Aucun certificat ne correspond à l&apos;identifiant « {id} ».</Alert></div>;
   return (
     <div className="max-w-2xl">
-      <PageHeader title="Certificat d'impact authentique ✓" subtitle={`Identifiant ${c.public_id}`} />
+      <PageHeader eyebrow={<span className="inline-flex items-center gap-1.5 text-success"><BadgeCheck aria-hidden className="h-4 w-4" /> Vérifié</span>} title="Certificat d'impact authentique" subtitle={`Identifiant ${c.public_id}`} />
       <Card>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           <dt className="text-muted">Organisation</dt><dd className="font-semibold">{c.org} {c.siret && <span className="text-muted">— SIRET {c.siret}</span>}</dd>

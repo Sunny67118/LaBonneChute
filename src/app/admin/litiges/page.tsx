@@ -1,4 +1,5 @@
 import { getDb } from "@/server/db";
+import { Image as ImageIcon } from "lucide-react";
 import { signedUrl } from "@/server/storage";
 import { Badge, Button, Card, EmptyState, Field, Flash, Input, PageHeader, Select, Textarea } from "@/components/ui";
 import { dateFr, eur } from "@/lib/format";
@@ -21,7 +22,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <div className="flex flex-wrap items-center gap-2"><h2 className="font-bold">{d.title}</h2><Badge tone={d.status.startsWith("resolu") ? "green" : "red"}>{d.status.replace(/_/g, " ")}</Badge><span className="text-sm text-muted">{d.reference} — {dateFr(d.created_at, true)}</span></div>
           <p className="mt-1 text-sm">{d.seller} → {d.buyer} — total payé {eur(d.buyer_total_cents)}. Ouvert par <strong>{d.opener}</strong> :</p>
           <p className="mt-1 rounded-lg bg-background p-3 text-sm">{d.reason}</p>
-          {d.photos.length > 0 && <div className="mt-2 flex gap-2">{d.photos.map((p) => <a key={p} href={signedUrl(p)} target="_blank" rel="noreferrer" className="text-sm underline">📷 photo</a>)}</div>}
+          {d.photos.length > 0 && <div className="mt-2 flex gap-2">{d.photos.map((p) => <a key={p} href={signedUrl(p)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm underline"><ImageIcon aria-hidden className="h-3.5 w-3.5" /> photo</a>)}</div>}
           {d.resolution_note && <p className="mt-2 text-sm">Décision : {d.resolution_note}</p>}
           {["ouvert", "en_arbitrage"].includes(d.status) && (
             <div className="mt-3 flex flex-col gap-3">

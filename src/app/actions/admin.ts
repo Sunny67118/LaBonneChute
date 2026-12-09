@@ -23,7 +23,7 @@ export async function adminOrgAction(fd: FormData) {
     };
     if (!sets[op]) throw new BusinessError("Action inconnue");
     await db.query(`update organizations set ${sets[op]}, updated_at = now() where id = $1`, [id]);
-    if (op === "verify") await notify(id, { kind: "org.verified", title: "Votre entreprise est vérifiée ✓", body: "Le badge « vendeur vérifié » apparaît sur vos annonces.", email: true });
+    if (op === "verify") await notify(id, { kind: "org.verified", title: "Votre entreprise est vérifiée", body: "Le badge « vendeur vérifié » apparaît sur vos annonces.", email: true });
     if (op === "suspend") await db.query("update lots set status = 'annule' where seller_org_id = $1 and status = 'publie'", [id]);
     await audit(`admin.org.${op}`, { userId: ctx.user.id, orgId: id, targetType: "organization", targetId: id });
     return withOk("/admin/organisations", "Organisation mise à jour.");

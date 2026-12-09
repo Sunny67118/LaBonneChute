@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Camera } from "lucide-react";
 import { requireOrg } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { ButtonLink, EmptyState, Flash, PageHeader, Table } from "@/components/ui";
@@ -15,7 +16,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const lots = await db.query<LotRow>("select * from lots where seller_org_id = $1 order by created_at desc", [ctx.org.id]);
   return (
     <div>
-      <PageHeader title="Mes lots" subtitle={`${lots.length} lot(s)`} actions={<><ButtonLink href="/app/vendre/declarer">📷 Déclarer</ButtonLink>{ctx.org.plan !== "essentiel" && <ButtonLink href="/app/vendre/import" variant="secondary">Import Excel</ButtonLink>}</>} />
+      <PageHeader title="Mes lots" subtitle={`${lots.length} lot(s)`} actions={<><ButtonLink href="/app/vendre/declarer"><Camera aria-hidden className="h-4 w-4" /> Déclarer</ButtonLink>{ctx.org.plan !== "essentiel" && <ButtonLink href="/app/vendre/import" variant="secondary">Import Excel</ButtonLink>}</>} />
       <Flash sp={sp} />
       {lots.length === 0 ? (
         <EmptyState title="Aucun lot pour l'instant" action={<ButtonLink href="/app/vendre/declarer">Déclarer ma première chute</ButtonLink>}>

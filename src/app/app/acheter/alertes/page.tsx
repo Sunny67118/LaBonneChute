@@ -1,4 +1,5 @@
 import { requireOrg } from "@/server/auth";
+import { Trash2 } from "lucide-react";
 import { getDb } from "@/server/db";
 import { getNumber } from "@/server/settings";
 import { Badge, Button, Card, EmptyState, Field, Flash, Input, PageHeader, Select } from "@/components/ui";
@@ -45,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
               </div>
               <div className="flex gap-2">
                 <form action={toggleAlertAction}><input type="hidden" name="id" value={a.id} /><Button variant="secondary">{a.active ? "Pause" : "Activer"}</Button></form>
-                <form action={toggleAlertAction}><input type="hidden" name="id" value={a.id} /><input type="hidden" name="op" value="delete" /><Button variant="ghost" aria-label="Supprimer l'alerte">🗑</Button></form>
+                <form action={toggleAlertAction}><input type="hidden" name="id" value={a.id} /><input type="hidden" name="op" value="delete" /><Button variant="ghost" aria-label="Supprimer l'alerte"><Trash2 aria-hidden className="h-4 w-4" /></Button></form>
               </div>
             </Card>
           ))}

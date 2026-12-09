@@ -21,7 +21,7 @@ export function OrgFields() {
         setName(d.name);
         setAddress([d.address].filter(Boolean).join(""));
         setNaf(d.naf ?? "");
-        setStatus(d.active ? "✓ Entreprise trouvée — vérifiez et corrigez si besoin." : "⚠ Établissement fermé selon l'annuaire.");
+        setStatus(d.active ? "Entreprise trouvée — vérifiez et corrigez si besoin." : "Attention : établissement fermé selon l'annuaire.");
       } else setStatus(d.error ?? "Non trouvée : complétez à la main (vérification manuelle par l'équipe).");
     } catch {
       setStatus("Annuaire indisponible : complétez à la main.");

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { Camera } from "lucide-react";
 import { getDb } from "@/server/db";
 import { getCtx } from "@/server/auth";
 import { Alert, Button, Card, Field, Input } from "@/components/ui";
@@ -31,7 +32,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
   }
   return (
     <div className="mx-auto max-w-md">
-      <h1 className="text-2xl font-bold">📷 Déclarer une chute</h1>
+      <h1 className="flex items-center gap-2 font-display text-2xl font-bold"><Camera aria-hidden className="h-6 w-6 text-accent" /> Déclarer une chute</h1>
       <p className="mt-1 text-muted">Atelier : <strong>{org.name}</strong></p>
       <Card className="mt-4">
         <form action={magicLinkAction} className="flex flex-col gap-3">

@@ -150,7 +150,7 @@ export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ct
               <ul className="grid gap-2 sm:grid-cols-3">
                 {reviews.map((r, i) => (
                   <li key={i} className="rounded-[12px] border border-line bg-bg-1 p-3 text-sm">
-                    <p className="text-warning" aria-label={`${r.score} sur 5`}>{"★".repeat(r.score)}</p>
+                    <p className="flex gap-0.5 text-warning" role="img" aria-label={`${r.score} sur 5`}>{Array.from({ length: 5 }, (_, k) => <Star key={k} aria-hidden className="h-3.5 w-3.5" fill={k < r.score ? "currentColor" : "none"} />)}</p>
                     <p className="mt-1 text-text-2">« {r.comment} »</p>
                   </li>
                 ))}
