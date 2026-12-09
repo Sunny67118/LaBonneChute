@@ -42,6 +42,8 @@ Méthode : liste des acteurs, des actifs et des scénarios, avec les parades en 
 | 14 | Fuite de secret dans Git ou dans le bundle client | <ul><li>`.gitignore` strict</li><li>gitleaks en pre-commit et en CI (historique complet)</li><li>Analyse de `.next/static`</li><li>Variables serveur sans `NEXT_PUBLIC_`</li><li>Journaux masqués</li></ul> |
 | 15 | Dépendance compromise | <ul><li>Fichier de verrouillage</li><li>`npm audit` en CI</li><li>Dependabot</li><li>CodeQL</li></ul> |
 | 16 | Abus de l'analyse IA (coûts) | <ul><li>Quotas par organisation et plafond global</li><li>Cache par empreinte des photos</li><li>Compteur de coûts dans l'admin</li></ul> |
+| 17 | Collecte de coordonnées via le profil public (contournement de la plateforme) | <ul><li>Liste blanche de champs (ville et région seulement)</li><li>Test : ni adresse, ni e-mail, ni téléphone, ni SIRET, ni GPS</li><li>Auteurs d'avis anonymisés</li><li>120 requêtes/min par IP</li></ul> |
+| 18 | Réactions détournées (texte libre, HTML, lecture d'un fil tiers) | <ul><li>Liste blanche d'emoji côté serveur</li><li>Longueur bornée en base</li><li>Contrôle de participation au fil en lecture et en écriture</li><li>Limitation de débit</li></ul> |
 
 ## Risques résiduels acceptés
 

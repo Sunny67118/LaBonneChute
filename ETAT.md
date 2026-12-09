@@ -2,22 +2,32 @@
 
 > **Rappel sécurité :** le dépôt GitHub `Sunny67118/LaBonneChute` est **PUBLIC** (vérifié le 9 décembre 2026). La consigne demande un dépôt **privé**. Le propriétaire doit changer la visibilité et activer Secret scanning et Push protection (voir `SECURITY.md`). L'audit de l'historique est dans `docs/AUDIT-SECRETS.md` : aucun secret trouvé.
 
-## Complément n° 2 (branche `feat/ameliorations-2`) — en cours
-- [x] **I1** :
-  - audit des secrets (gitleaks, historique complet : propre) ;
-  - `.gitignore` strict, `.env.example` sans valeurs ;
-  - hook pre-commit et CI (gitleaks, `npm audit`, scan du bundle client, `test:security`) ;
-  - CodeQL et Dependabot ;
-  - `DEMO_MODE` (activé par défaut) ;
-  - `npm run create-admin` ;
-  - `SECURITY.md`.
+## Complément n° 2 (branche `feat/ameliorations-2`) — terminé, à fusionner dans `main`
+Ordre suivi (§ J) : I1 → C0 → I2/I3 → C → D → F+A → H → G → E → B. Un commit par chantier, poussé.
+- [x] **I1** : audit des secrets (historique propre), `.gitignore` strict, hook pre-commit et CI (gitleaks, `npm audit`, scan du bundle client, `test:security`), CodeQL, Dependabot, `DEMO_MODE` (activé par défaut), `npm run create-admin`, `SECURITY.md`.
+- [x] **C0 + C** : cause du bug d'abonnement analysée ; source unique `getEntitlements`/`computeFees`, conditions figées à la commande, règles de bascule, webhooks Stripe idempotents.
+- [x] **I2/I3** : CSP à nonce, verrouillage progressif, TOTP (obligatoire pour l'admin hors démo), sessions (rotation, inactivité, tous appareils), réauthentification, mots de passe 12+ et HIBP, SSRF, journal des clés API, `docs/MODELE-DE-MENACES.md`.
+- [x] **D** : logo officiel partout (variante par thème, icônes PWA, Open Graph, e-mails, PDF), page `/design/marque`.
+- [x] **F + A** : 1 à 8 photos par lot (règle appliquée dans l'interface, les actions, l'API et l'import), chaîne sharp (EXIF supprimé, WebP/AVIF, flou de chargement), gestion après publication, photos de démo générées.
+- [x] **H** : analyse des photos par Gemini (testée avec une vraie clé : ~10 s, ~0,01 $), repli Claude puis saisie manuelle, cache, limites, page admin « IA », mentions CGU/confidentialité.
+- [x] **G** : QR « Ouvrir sur mon téléphone » sur l'accueil, QR d'atelier sans jeton, aide à l'installation PWA.
+- [x] **E** : menu profil admin, thème mémorisé par utilisateur, avertissement d'inactivité (30 min), formule forcée.
+- [x] **B** : profils publics cliquables (tiroir, page `/organisations/[id]`), réactions emoji (interrogation 5 s).
+
+Migrations ajoutées : `0006` à `0011`. Elles s'appliquent toutes seules au démarrage (`AUTO_MIGRATE=true`), y compris en production.
+
+À faire par le propriétaire (impossible depuis ce poste) :
+1. Passer le dépôt GitHub en **privé**, activer Secret scanning et Push protection.
+2. **Régénérer la clé Gemini** (elle a transité dans une conversation), puis la renseigner dans Vercel : `GEMINI_API_KEY` (type *Sensitive*), `AI_PROVIDER=gemini`, `GEMINI_MODEL=gemini-3.5-flash`.
+3. Activer la facturation Google (offre payante) : sur l'offre gratuite, Google peut utiliser les photos envoyées pour améliorer ses modèles.
+4. Décider s'il faut réinitialiser les données de démo de production (photos générées, nouveau compte mixte).
 
 Dernière mise à jour : 9 décembre 2026.
 
 ## Résumé
 Le MVP complet est livré et fonctionne **sans aucune clé** (modes dégradés signalés sur `/statut`). Les vérifications suivantes passent :
-- `npm run check` : lint, types, 37 tests unitaires et d'intégration ;
-- `npm run test:e2e` : parcours A complet et navigation de toutes les pages pour les trois rôles.
+- `npm run check` : lint, types, 95 tests unitaires, d'intégration et de sécurité ;
+- `npm run test:e2e` : 21 scénarios (parcours A, toutes les pages par rôle, marque, photos, QR, admin, profils et réactions, sécurité).
 
 **Dépôt distant :** `origin` = https://github.com/Sunny67118/LaBonneChute.git, branche `main`. Reprise sur un autre poste : `git clone https://github.com/Sunny67118/LaBonneChute.git`, puis suivre « Relancer » ci-dessous.
 
@@ -50,14 +60,15 @@ npx playwright install chromium && npm run test:e2e
 ```
 
 ## Variables manquantes (modes dégradés actifs)
-`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `ANTHROPIC_API_KEY` (ou `ant auth login` en local), `RESEND_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`. En production, `APP_SECRET` et `CRON_SECRET` sont obligatoires.
+`STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `GEMINI_API_KEY`, `ANTHROPIC_API_KEY` (ou `ant auth login` en local), `RESEND_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`. En production, `APP_SECRET` et `CRON_SECRET` sont obligatoires.
 
 ## Bugs connus et points d'attention
 - PGlite n'accepte qu'un processus : arrêter `npm run dev` avant `npm run db:reset`, sinon le serveur garde l'ancien état.
 - Connecteur Trackdéchets en mode `api` : non implémenté (voir LIMITES.md).
-- La reconnaissance photo Claude n'a pas été testée avec une vraie clé dans cet environnement : seul le mode dégradé a été exécuté. La sortie est validée par Zod ; en cas de refus ou d'erreur, l'application bascule en saisie guidée.
+- L'analyse photo Gemini a été testée avec une vraie clé. Le repli Claude n'a été testé qu'avec des réponses simulées. La sortie est validée par Zod ; en cas d'erreur, l'application bascule en saisie guidée.
 - Stripe n'a pas été testé avec de vraies clés de test ; le paiement simulé suit les mêmes étapes.
 
 ## Prochaine action exacte
+0. Fusionner `feat/ameliorations-2` dans `main`, redéployer (`npx vercel deploy --prod`) et faire les 4 actions du propriétaire ci-dessus.
 1. Créer un compte Stripe en mode test et dérouler le § 4 du README (webhooks), puis rejouer le parcours A avec un vrai Checkout.
 2. Faire valider les points de LIMITES.md § 1 (juriste, expert-comptable, facteurs ADEME).

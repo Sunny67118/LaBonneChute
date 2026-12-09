@@ -96,7 +96,8 @@ API publique : documentation OpenAPI sur `/api/docs` (JSON : `/api/openapi.json`
 
 ## Sécurité
 
-- Les secrets passent uniquement par des variables d'environnement ; seul `.env.example` est versionné.
+- Les secrets passent uniquement par des variables d'environnement ; seul `.env.example` est versionné. Un hook pre-commit et la CI lancent gitleaks ; activer aussi Secret scanning et Push protection sur GitHub (voir [SECURITY.md](SECURITY.md)).
+- La clé Gemini reste côté serveur : jamais `NEXT_PUBLIC_`, jamais journalisée, jamais renvoyée au navigateur (vérifié par `npm run test:security` et par le scan du bundle client).
 - RLS est active sur toutes les tables ; les rôles `anon` et `authenticated` n'ont aucun accès direct. Tout passe par le serveur, qui contrôle l'organisation de chaque requête (voir [DECISIONS.md](DECISIONS.md)).
 - Mots de passe hachés (bcrypt) et sessions stockées hachées (SHA-256).
 - Contrôle d'origine (CSRF) sur les routes API et en-têtes de sécurité (dont une CSP).
@@ -111,3 +112,4 @@ API publique : documentation OpenAPI sur `/api/docs` (JSON : `/api/openapi.json`
 - [ROADMAP.md](ROADMAP.md) : phases suivantes.
 - [ETAT.md](ETAT.md) : état d'avancement pour reprendre le travail.
 - [docs/DEMO.md](docs/DEMO.md) : guide de démo de 3 minutes.
+- [SECURITY.md](SECURITY.md), [docs/AUDIT-SECRETS.md](docs/AUDIT-SECRETS.md), [docs/MODELE-DE-MENACES.md](docs/MODELE-DE-MENACES.md) : sécurité.
