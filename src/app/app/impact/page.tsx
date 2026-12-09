@@ -5,7 +5,7 @@ import { getDb } from "@/server/db";
 import { impactLines, METHODOLOGY } from "@/server/impact-service";
 import { impactSeries } from "@/server/dashboard";
 import { signedUrl } from "@/server/storage";
-import { rseLevel } from "@/lib/entitlements";
+import { getEntitlements } from "@/server/entitlements";
 import { Alert, Badge, Button, Card, Field, Flash, Input, Kpi, MaterialDot, PageHeader, Section } from "@/components/ui";
 import { AreaChart } from "@/components/charts";
 import { CountUp } from "@/components/count-up";
@@ -18,7 +18,7 @@ export const metadata = { title: "Impact RSE" };
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const ctx = await requireOrg();
-  const level = rseLevel(ctx.org);
+  const level = (await getEntitlements(ctx.org)).rseLevel;
   const [{ impact, revenueCents, count }, certs, series] = await Promise.all([
     impactLines({ orgId: ctx.org.id, role: "any" }),
     (await getDb()).query<{ public_id: string; period_start: string; period_end: string; level: string; tonnes_reused: string; storage_path: string | null; created_at: string }>(

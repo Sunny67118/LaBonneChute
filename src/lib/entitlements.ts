@@ -1,6 +1,11 @@
 /**
- * Droits par formule (feature flags / entitlements) — module UNIQUE à consulter.
- * Les prix et commissions ne sont pas ici : ils sont dans la table `plans` (modifiable par l'admin).
+ * Droits par formule — SOURCE UNIQUE DE VÉRITÉ (fonctions pures, sans accès base).
+ *
+ *   resolveEntitlements(org, grid, now) → droits + taux applicables à l'organisation, à l'instant `now`
+ *
+ * Côté serveur, toujours passer par `getEntitlements()` (src/server/entitlements.ts), qui charge la
+ * grille tarifaire (tables `plans` et `settings`) : aucun taux ni droit n'est codé en dur ailleurs.
+ * Les montants se calculent ensuite avec `computeFees(montant, droits)` (src/lib/pricing.ts).
  */
 import type { PlanCode } from "./pricing";
 
@@ -19,26 +24,125 @@ const MATRIX: Record<PlanCode, Feature[]> = {
   connecte: ["entry_photo", "entry_excel", "entry_api", "webhooks", "rse_simple", "rse_complete", "zero_seller_commission"],
 };
 
+export const PLAN_RANK: Record<PlanCode, number> = { essentiel: 0, volume: 1, connecte: 2 };
+export const PLAN_LABELS: Record<PlanCode, string> = { essentiel: "Essentiel", volume: "Volume", connecte: "Connecté" };
+
+type DateLike = string | Date | null | undefined;
+const time = (d: DateLike) => (d == null ? null : new Date(d).getTime());
+
 export interface OrgEntitlementInput {
   plan: PlanCode;
   subscription_status?: string | null;
   rse_option?: boolean | null;
+  subscription_trial_ends_at?: DateLike;
+  grace_until?: DateLike;
+  pending_plan?: PlanCode | null;
+  pending_plan_effective_at?: DateLike;
+  current_period_end?: DateLike;
 }
 
-/** Une formule payante n'ouvre ses droits que si l'abonnement est actif ou en essai. */
-export function effectivePlan(org: OrgEntitlementInput): PlanCode {
-  if (org.plan === "essentiel") return "essentiel";
-  return org.subscription_status === "active" || org.subscription_status === "trialing" ? org.plan : "essentiel";
+/** Grille tarifaire (table `plans` + `settings`). */
+export interface PricingGrid {
+  buyerFeeRate: number;
+  paymentFeeRate: number;
+  sellerCommissionRates: Record<PlanCode, number>;
 }
 
-export function hasFeature(org: OrgEntitlementInput, f: Feature): boolean {
-  const plan = effectivePlan(org);
+export interface Entitlements {
+  /** Formule dont les droits s'appliquent maintenant */
+  plan: PlanCode;
+  /** Formule souscrite (peut différer : essai expiré, impayé après grâce, descente arrivée à échéance) */
+  subscribedPlan: PlanCode;
+  status: string;
+  canPhoto: boolean;
+  canExcelImport: boolean;
+  canApiErp: boolean;
+  canUseWebhooks: boolean;
+  rseLevel: "simple" | "complet";
+  /** Commission vendeur (ex. 0.06 Essentiel, 0 Volume/Connecté) */
+  sellerCommissionRate: number;
+  /** Frais de service acheteur : identique quelle que soit la formule du vendeur */
+  buyerFeeRate: number;
+  /** Frais estimés du prestataire de paiement : suivi interne (admin) uniquement */
+  paymentFeeRate: number;
+  inTrial: boolean;
+  trialEndsAt: string | null;
+  inGrace: boolean;
+  graceUntil: string | null;
+  pendingPlan: PlanCode | null;
+  pendingPlanEffectiveAt: string | null;
+}
+
+/**
+ * Formule effective à l'instant `now` :
+ * - une descente programmée s'applique d'elle-même à sa date d'effet ;
+ * - un essai non converti, un abonnement annulé ou un impayé après la période de grâce → Essentiel.
+ */
+export function effectivePlan(org: OrgEntitlementInput, now: Date = new Date()): PlanCode {
+  const t = now.getTime();
+  const pendingDue = org.pending_plan && (time(org.pending_plan_effective_at) ?? Infinity) <= t;
+  const base: PlanCode = pendingDue ? org.pending_plan! : org.plan;
+  if (base === "essentiel") return "essentiel";
+  switch (org.subscription_status) {
+    case "active":
+      return base;
+    case "trialing": {
+      const end = time(org.subscription_trial_ends_at);
+      return end == null || end > t ? base : "essentiel";
+    }
+    case "past_due": {
+      const grace = time(org.grace_until);
+      return grace != null && grace > t ? base : "essentiel";
+    }
+    default:
+      return "essentiel";
+  }
+}
+
+export function resolveEntitlements(org: OrgEntitlementInput, grid: PricingGrid, now: Date = new Date()): Entitlements {
+  const plan = effectivePlan(org, now);
+  const f = MATRIX[plan];
+  const t = now.getTime();
+  const iso = (d: DateLike) => (d == null ? null : new Date(d).toISOString());
+  const pendingActive = org.pending_plan && (time(org.pending_plan_effective_at) ?? Infinity) > t;
+  return {
+    plan,
+    subscribedPlan: org.plan,
+    status: org.subscription_status ?? "none",
+    canPhoto: f.includes("entry_photo"),
+    canExcelImport: f.includes("entry_excel"),
+    canApiErp: f.includes("entry_api"),
+    canUseWebhooks: f.includes("webhooks"),
+    rseLevel: f.includes("rse_complete") || org.rse_option ? "complet" : "simple",
+    sellerCommissionRate: grid.sellerCommissionRates[plan] ?? grid.sellerCommissionRates.essentiel,
+    buyerFeeRate: grid.buyerFeeRate,
+    paymentFeeRate: grid.paymentFeeRate,
+    inTrial: org.subscription_status === "trialing" && plan !== "essentiel",
+    trialEndsAt: org.subscription_status === "trialing" ? iso(org.subscription_trial_ends_at) : null,
+    inGrace: org.subscription_status === "past_due" && plan !== "essentiel",
+    graceUntil: org.subscription_status === "past_due" ? iso(org.grace_until) : null,
+    pendingPlan: pendingActive ? org.pending_plan! : null,
+    pendingPlanEffectiveAt: pendingActive ? iso(org.pending_plan_effective_at) : null,
+  };
+}
+
+/** Raccourcis pour les droits fonctionnels (sans taux). */
+export function hasFeature(org: OrgEntitlementInput, f: Feature, now: Date = new Date()): boolean {
   if (f === "rse_complete" && org.rse_option) return true;
-  return MATRIX[plan].includes(f);
+  return MATRIX[effectivePlan(org, now)].includes(f);
 }
 
-export function rseLevel(org: OrgEntitlementInput): "simple" | "complet" {
-  return hasFeature(org, "rse_complete") ? "complet" : "simple";
+export function rseLevel(org: OrgEntitlementInput, now: Date = new Date()): "simple" | "complet" {
+  return hasFeature(org, "rse_complete", now) ? "complet" : "simple";
+}
+
+/** Droits perdus en passant de `from` à `to` (affichés AVANT de confirmer une descente). */
+export function lostFeatures(from: PlanCode, to: PlanCode): Feature[] {
+  return MATRIX[from].filter((f) => !MATRIX[to].includes(f));
+}
+
+export function planFeatures(plan: PlanCode): Feature[] {
+  return [...MATRIX[plan]];
 }
 
 export const PLAN_FEATURE_LABELS: Record<Feature, string> = {

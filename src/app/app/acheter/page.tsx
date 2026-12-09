@@ -9,7 +9,8 @@ import { CountUp } from "@/components/count-up";
 import { LotCard } from "@/components/lot-card";
 import { LotsMap } from "@/components/lots-map";
 import { toggleAlertAction } from "@/app/actions/misc";
-import { MATERIALS, eur, materialLabel, num } from "@/lib/format";
+import { eur, materialLabel, num } from "@/lib/format";
+import { nowMs } from "@/lib/time";
 import { buyerSteps } from "@/lib/tx-steps";
 
 export const metadata = { title: "Acheter — tableau de bord" };
@@ -72,7 +73,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                   size="sm"
                   canFavorite
                   href={`/app/acheter/catalogue/${l.id}`}
-                  lot={{ ...l, photo: l.photo, distance: l.d, verified: l.seller_verified, newMidEurT: l.new_mid, isNew: Date.now() - new Date(l.published_at).getTime() < 3 * 86400_000 }}
+                  lot={{ ...l, photo: l.photo, distance: l.d, verified: l.seller_verified, newMidEurT: l.new_mid, isNew: nowMs() - new Date(l.published_at).getTime() < 3 * 86400_000 }}
                 />
               </div>
             ))}

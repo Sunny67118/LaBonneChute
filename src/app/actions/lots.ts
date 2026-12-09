@@ -77,7 +77,7 @@ export async function updateLotAction(fd: FormData) {
       condition: str(fd, "condition") || undefined,
     });
     const weight = input.estimated_weight_kg ?? Number(lot.estimated_weight_kg);
-    const sugg = await suggestPrice({ material: lot.material, form: lot.form, weightKg: weight, pricePerTonneCents: input.price_per_t_eur != null ? Math.round(input.price_per_t_eur * 100) : null, sellerPlan: ctx.org.plan, subscriptionStatus: ctx.org.subscription_status });
+    const sugg = await suggestPrice({ material: lot.material, form: lot.form, weightKg: weight, pricePerTonneCents: input.price_per_t_eur != null ? Math.round(input.price_per_t_eur * 100) : null, sellerOrgId: ctx.org.id });
     const price = sugg.pricePerTonneCents ?? 0;
     const db = await getDb();
     await db.query(

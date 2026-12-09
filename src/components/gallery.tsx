@@ -31,7 +31,6 @@ export function Gallery({ lotId, images, fallback }: { lotId: string; images: st
                 fallback
               ) : (
                 <AnimatePresence mode="wait" initial={false}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <motion.img key={images[i]} src={images[i]} alt={`Photo ${i + 1} du lot`} className="h-full w-full object-cover" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }} />
                 </AnimatePresence>
               )}
@@ -58,7 +57,6 @@ export function Gallery({ lotId, images, fallback }: { lotId: string; images: st
       <AnimatePresence>
         {zoom && (
           <motion.div role="dialog" aria-modal="true" aria-label="Photo agrandie" className="fixed inset-0 z-[100] grid place-items-center bg-black/80 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setZoom(false)}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <motion.img src={images[i]} alt={`Photo ${i + 1} du lot, agrandie`} className="max-h-[88vh] max-w-full rounded-2xl object-contain" initial={{ scale: 0.92 }} animate={{ scale: 1 }} exit={{ scale: 0.95 }} transition={spring} onClick={(e) => e.stopPropagation()} />
             <button ref={closeRef} type="button" onClick={() => setZoom(false)} className="glass absolute right-4 top-4 grid h-11 w-11 place-items-center rounded-full" aria-label="Fermer">
               <X className="h-5 w-5" aria-hidden />

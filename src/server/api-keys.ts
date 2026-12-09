@@ -1,7 +1,7 @@
 import "server-only";
 import { getDb } from "./db";
 import { randomToken, sha256 } from "./crypto";
-import { hasFeature } from "@/lib/entitlements";
+import { getEntitlements } from "./entitlements";
 import type { PlanCode } from "@/lib/pricing";
 
 /** Clés API par organisation : seule l'empreinte SHA-256 est stockée ; la clé n'est affichée qu'une fois. */
@@ -36,7 +36,8 @@ export async function authenticateApiKey(header: string | null): Promise<ApiOrg 
     [sha256(key)],
   );
   if (!org || org.status !== "active") return null;
-  if (!hasFeature(org, "entry_api")) return null;
+  // Formule descendue : les clés sont suspendues (pas supprimées) et se réactivent à la remontée.
+  if (!(await getEntitlements(org.id, db)).canApiErp) return null;
   await db.query("update api_keys set last_used_at = now() where id = $1", [org.key_id]);
   return org;
 }

@@ -1,7 +1,7 @@
 "use client";
 import "leaflet/dist/leaflet.css";
 import L from "leaflet";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MapContainer, TileLayer, Marker, Circle, Polyline, Popup, useMap } from "react-leaflet";
 import type { LotsMapProps, MapPoint } from "./lots-map";
 
@@ -21,6 +21,7 @@ function icon(p: MapPoint, i: number, selected: boolean) {
 function AnimatedRadius({ center, radiusKm }: { center: [number, number]; radiusKm: number }) {
   const ref = useRef<L.Circle>(null);
   const from = useRef(radiusKm);
+  const [initialRadius] = useState(radiusKm);
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
@@ -39,7 +40,7 @@ function AnimatedRadius({ center, radiusKm }: { center: [number, number]; radius
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [radiusKm]);
-  return <Circle ref={ref} center={center} radius={from.current * 1000} pathOptions={{ color: "var(--accent)", weight: 1.5, dashArray: "6 6", fillColor: "var(--accent)", fillOpacity: 0.06 }} />;
+  return <Circle ref={ref} center={center} radius={initialRadius * 1000} pathOptions={{ color: "var(--accent)", weight: 1.5, dashArray: "6 6", fillColor: "var(--accent)", fillOpacity: 0.06 }} />;
 }
 
 function FitRoute({ route }: { route?: [[number, number], [number, number]] }) {

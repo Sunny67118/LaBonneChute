@@ -4,12 +4,16 @@ import { notify } from "./notify";
 import { releasePayment, cancelPendingTransaction } from "./transactions";
 import { findEligibleBuyers, type LotRow } from "./lots";
 import { log } from "./log";
+import { applyDueSubscriptionChanges } from "./billing";
 import { materialLabel, weight } from "@/lib/format";
 
 /** Tâches planifiées (Vercel Cron → /api/cron, ou `npm run cron`). Idempotentes. */
 export async function runCron() {
   const db = await getDb();
-  const report = { autoReleased: 0, expired: 0, reminders: 0, digests: 0, cancelledPending: 0 };
+  const report = { autoReleased: 0, expired: 0, reminders: 0, digests: 0, cancelledPending: 0, subscriptions: { downgrades: 0, trials: 0, graces: 0 } };
+
+  // 0. Abonnements : descentes arrivées à échéance, essais non convertis, impayés après la période de grâce
+  report.subscriptions = await applyDueSubscriptionChanges();
 
   // 1. Libération automatique des fonds après N jours ouvrés sans litige
   const due = await db.query<{ id: string }>(

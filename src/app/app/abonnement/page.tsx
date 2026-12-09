@@ -1,3 +1,4 @@
+import { nowMs } from "@/lib/time";
 import clsx from "clsx";
 import { Check, CreditCard, History, Minus, Sparkles } from "lucide-react";
 import { requireOrg } from "@/server/auth";
@@ -9,13 +10,17 @@ import { Alert, Badge, Button, Card, Flash, PageHeader, Section } from "@/compon
 import { Bars } from "@/components/charts";
 import { ThresholdSimulator } from "@/components/threshold-simulator";
 import { dateFr, eur } from "@/lib/format";
-import { effectivePlan } from "@/lib/entitlements";
+import { PLAN_LABELS, PLAN_RANK } from "@/lib/entitlements";
+import { getEntitlements } from "@/server/entitlements";
+import { downgradeImpact, frDate } from "@/server/billing";
+import { PlanChangeButton } from "@/components/billing/plan-change-button";
 import { subscriptionBreakEvenCents } from "@/lib/pricing";
-import { billingPortalAction, changePlanAction, rseOptionAction } from "@/app/actions/misc";
+import { billingPortalAction, cancelDowngradeAction, rseOptionAction } from "@/app/actions/misc";
 
 export const metadata = { title: "Mon abonnement" };
 
-const PLAN_LABEL: Record<string, string> = { essentiel: "Essentiel", volume: "Volume", partenaire: "Partenaire" };
+const PLAN_LABEL: Record<string, string> = PLAN_LABELS;
+const SOURCE_LABEL: Record<string, string> = { user: "par vous", stripe: "Stripe", admin: "par l'équipe La Bonne Chute", cron: "échéance" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -31,12 +36,16 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
          and coalesce(released_at, paid_at) > now() - interval '12 months' group by 1`,
       [org.id],
     ),
-    db.query<{ created_at: string; details: { plan?: string; enabled?: boolean; simulated?: boolean } | null; action: string }>(
+    db.query<{ created_at: string; details: { plan?: string; to?: string; from?: string; source?: string; effective_at?: string; enabled?: boolean; simulated?: boolean; reason?: string } | null; action: string }>(
       "select created_at, details, action from audit_log where organization_id = $1 and action like 'subscription.%' order by created_at desc limit 12",
       [org.id],
     ),
   ]);
-  const eff = effectivePlan(org);
+  const ent = await getEntitlements(org);
+  const eff = ent.plan;
+  // Date d'effet d'une descente : fin de la période payée (ou de l'essai).
+  const periodEnd = [org.current_period_end, ent.trialEndsAt].filter(Boolean).map((d) => new Date(d!)).find((d) => d.getTime() > nowMs());
+  const downgradeDate = frDate(periodEnd ?? new Date(nowMs() + 30 * 86400_000));
   const ess = plans.find((p) => p.code === "essentiel");
   const vol = plans.find((p) => p.code === "volume");
   const rate = Number(ess?.seller_commission_rate ?? 0.06);
@@ -65,13 +74,34 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-2">
             Formule actuelle : <strong>{plans.find((p) => p.code === eff)?.label}</strong>
-            {org.subscription_status === "trialing" && <Badge tone="green">essai jusqu&apos;au {dateFr(org.subscription_trial_ends_at)}</Badge>}
-            {org.plan !== eff && <Badge tone="red">abonnement {org.subscription_status}</Badge>}
+            {ent.inTrial && <Badge tone="green">essai jusqu&apos;au {dateFr(ent.trialEndsAt)}</Badge>}
+            {ent.inGrace && <Badge tone="red">paiement en attente</Badge>}
+            {ent.pendingPlan && <Badge tone="orange">passage à {PLAN_LABELS[ent.pendingPlan]} le {frDate(ent.pendingPlanEffectiveAt!)}</Badge>}
           </span>
         }
       />
       <Flash sp={sp} />
-      {!isStripeEnabled() && <Alert tone="info">Mode démonstration : les changements de formule sont simulés (aucune clé Stripe).</Alert>}
+      {!isStripeEnabled() && <Alert tone="info">Mode démonstration : les changements de formule sont simulés (aucune clé Stripe), avec les mêmes règles qu&apos;en réel.</Alert>}
+      {ent.pendingPlan && (
+        <Alert tone="orange">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="flex-1">
+              <strong>Vous gardez {PLAN_LABELS[eff]} jusqu&apos;au {frDate(ent.pendingPlanEffectiveAt!)}.</strong> Ensuite : formule {PLAN_LABELS[ent.pendingPlan]}
+              {downgradeImpact(eff, ent.pendingPlan).length > 0 && <> ({downgradeImpact(eff, ent.pendingPlan).join(", ")} suspendus)</>}.
+            </span>
+            <form action={cancelDowngradeAction}><Button variant="secondary">Annuler ce changement</Button></form>
+          </div>
+        </Alert>
+      )}
+      {ent.inGrace && (
+        <Alert tone="red">
+          <strong>Paiement de l&apos;abonnement refusé.</strong> Mettez à jour votre moyen de paiement avant le {frDate(ent.graceUntil!)} : sans régularisation, votre organisation repassera en Essentiel (commission vendeur {Math.round(rate * 100)} %).
+        </Alert>
+      )}
+      <Card className="grid gap-3 text-sm md:grid-cols-2">
+        <p><strong>Commission vendeur</strong> — prélevée sur vos ventes : <strong className="tabular">{Math.round(ent.sellerCommissionRate * 100)} %</strong> avec votre formule actuelle. C&apos;est elle qui dépend de la formule (6 % Essentiel, 0 % Volume et Connecté).</p>
+        <p><strong>Frais de service acheteur</strong> — <strong className="tabular">{Math.round(ent.buyerFeeRate * 100)} %</strong> ajoutés au prix affiché et payés par l&apos;acheteur, <em>quelle que soit votre formule</em>. Ils n&apos;apparaissent pas dans votre net vendeur.</p>
+      </Card>
 
       {/* Comparateur de formules */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -105,14 +135,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
               <div className="mt-auto">
                 {current ? (
                   <p className="text-center text-sm text-text-3">Vous êtes sur cette formule.</p>
+                ) : ent.pendingPlan === p.code ? (
+                  <p className="text-center text-sm text-text-2">Programmée le {frDate(ent.pendingPlanEffectiveAt!)}.</p>
                 ) : (
-                  <form action={changePlanAction}>
-                    <input type="hidden" name="plan" value={p.code} />
-                    <Button variant={p.code === "essentiel" ? "secondary" : "primary"} className="w-full">
-                      {p.code === "essentiel" ? "Revenir à Essentiel" : `Passer à ${p.label}`}
-                      {p.code !== "essentiel" && firstFree ? " (1er mois offert)" : ""}
-                    </Button>
-                  </form>
+                  <PlanChangeButton
+                    plan={p.code}
+                    label={p.label}
+                    downgrade={PLAN_RANK[p.code] < PLAN_RANK[eff]}
+                    lost={downgradeImpact(eff, p.code)}
+                    effectiveDateLabel={downgradeDate}
+                    currentLabel={PLAN_LABELS[eff]}
+                    firstFree={firstFree && !org.trial_used}
+                  />
                 )}
               </div>
             </Card>
@@ -164,7 +198,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                   <li key={i} className="relative">
                     <span aria-hidden className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full bg-accent" />
                     <span className="tabular text-text-3">{dateFr(c.created_at, true)}</span>{" "}
-                    {c.action === "subscription.change" ? <>Passage à <strong>{PLAN_LABEL[c.details?.plan ?? ""] ?? c.details?.plan}</strong></> : <>Option RSE {c.details?.enabled ? "activée" : "désactivée"}</>}
+                    {c.action === "subscription.change" ? (
+                      <>{c.details?.from && <>{PLAN_LABEL[c.details.from]} → </>}<strong>{PLAN_LABEL[c.details?.to ?? c.details?.plan ?? ""] ?? c.details?.plan}</strong></>
+                    ) : c.action === "subscription.downgrade_scheduled" ? (
+                      <>Passage à <strong>{PLAN_LABEL[c.details?.to ?? ""]}</strong> programmé{c.details?.effective_at && <> au {frDate(c.details.effective_at)}</>}</>
+                    ) : c.action === "subscription.downgrade_cancelled" ? (
+                      <>Changement programmé annulé</>
+                    ) : c.action === "subscription.past_due" ? (
+                      <>Paiement refusé : période de grâce</>
+                    ) : (
+                      <>Option RSE {c.details?.enabled ? "activée" : "désactivée"}</>
+                    )}
+                    {c.details?.source && <span className="text-text-3"> — {SOURCE_LABEL[c.details.source] ?? c.details.source}</span>}
+                    {c.details?.reason && <span className="text-text-3"> (motif : {c.details.reason})</span>}
                     {c.details?.simulated && <span className="text-text-3"> (simulé)</span>}
                   </li>
                 ))}

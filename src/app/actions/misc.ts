@@ -6,12 +6,14 @@ import { destroySession, requireOrg } from "@/server/auth";
 import { runAction, str, withOk } from "@/server/action-utils";
 import { audit } from "@/server/notify";
 import { geocode } from "@/server/public-apis";
-import { billingPortalUrl, changePlan, connectOnboardingUrl, setRseOption } from "@/server/billing";
+import { billingPortalUrl, cancelPendingDowngrade, changePlan, connectOnboardingUrl, frDate, setRseOption } from "@/server/billing";
+import { PLAN_LABELS } from "@/lib/entitlements";
+import { revalidatePath } from "next/cache";
 import { createApiKey, revokeApiKey } from "@/server/api-keys";
 import { generateImpactCertificate } from "@/server/impact-service";
 import { getNumber } from "@/server/settings";
 import { randomToken } from "@/server/crypto";
-import { hasFeature } from "@/lib/entitlements";
+import { getEntitlements } from "@/server/entitlements";
 import { BusinessError } from "@/server/transactions";
 import type { PlanCode } from "@/lib/pricing";
 import { cookies } from "next/headers";
@@ -129,13 +131,48 @@ export async function changePlanAction(fd: FormData) {
     const plan = str(fd, "plan") as PlanCode;
     if (!["essentiel", "volume", "connecte"].includes(plan)) throw new BusinessError("Formule inconnue.");
     const r = await changePlan(ctx.org, plan, ctx.user.id);
-    return r.url ?? withOk("/app/abonnement", r.simulated ? "Formule mise à jour (simulation sans Stripe)." : "Formule mise à jour.");
+    revalidatePath("/app", "layout");
+    if (r.url) return r.url;
+    const label = PLAN_LABELS[plan];
+    const msg =
+      r.kind === "downgrade"
+        ? `Changement programmé : vous gardez ${PLAN_LABELS[(await getEntitlements(ctx.org.id)).plan]} jusqu'au ${frDate(r.effectiveAt!)}.`
+        : r.kind === "same"
+          ? "Changement de formule annulé."
+          : `Formule ${label} activée : effet immédiat sur vos prochaines ventes${r.simulated ? " (simulation sans Stripe)" : ""}.`;
+    return withOk("/app/abonnement", msg);
   });
+}
+
+export async function cancelDowngradeAction() {
+  const ctx = await requireOrg();
+  await runAction("/app/abonnement", async () => {
+    if (ctx.role !== "owner") throw new BusinessError("Seul le propriétaire peut changer de formule.");
+    await cancelPendingDowngrade(ctx.org, ctx.user.id);
+    revalidatePath("/app", "layout");
+    return withOk("/app/abonnement", "Changement annulé : vous conservez votre formule.");
+  });
+}
+
+/** Changement de formule « en contexte » (tiroir) : pas de redirection, l'appelant rafraîchit la page. */
+export async function inlineChangePlanAction(_prev: { ok: boolean; message: string; url?: string } | null, fd: FormData) {
+  const ctx = await requireOrg();
+  try {
+    if (ctx.role !== "owner") throw new BusinessError("Seul le propriétaire peut changer de formule.");
+    const plan = str(fd, "plan") as PlanCode;
+    if (!["volume", "connecte"].includes(plan)) throw new BusinessError("Formule inconnue.");
+    const r = await changePlan(ctx.org, plan, ctx.user.id);
+    revalidatePath("/app", "layout");
+    return { ok: true, message: `Formule ${PLAN_LABELS[plan]} activée.`, url: r.url };
+  } catch (e) {
+    return { ok: false, message: e instanceof Error ? e.message : "Changement impossible." };
+  }
 }
 
 export async function rseOptionAction(fd: FormData) {
   const ctx = await requireOrg();
   await setRseOption(ctx.org, str(fd, "enabled") === "1", ctx.user.id);
+  revalidatePath("/app", "layout");
   redirect("/app/abonnement?ok=" + encodeURIComponent("Option certificat RSE mise à jour."));
 }
 
@@ -148,15 +185,21 @@ export async function billingPortalAction() {
   });
 }
 
+/** Page de retour des actions API : intégrations ou onglet API de « Déclarer » (chemins internes uniquement). */
+function backTo(fd: FormData) {
+  const b = str(fd, "back");
+  return b === "/app/vendre/declarer?mode=api" ? b : "/app/vendre/integrations";
+}
+
 export async function createApiKeyAction(fd: FormData) {
   const ctx = await requireOrg();
-  await runAction("/app/vendre/integrations", async () => {
-    if (!hasFeature(ctx.org, "entry_api")) throw new BusinessError("L'API est incluse dans la formule Connecté.");
+  await runAction(backTo(fd), async () => {
+    if (!(await getEntitlements(ctx.org)).canApiErp) throw new BusinessError("L'API est incluse dans la formule Connecté.");
     const key = await createApiKey(ctx.org.id, str(fd, "name") || "Clé API");
     await audit("api_key.create", { userId: ctx.user.id, orgId: ctx.org.id });
     // La clé n'est montrée qu'une fois (cookie flash de courte durée, httpOnly).
-    (await cookies()).set("lbc_new_key", key, { httpOnly: true, maxAge: 60, path: "/app/vendre/integrations", sameSite: "strict" });
-    return "/app/vendre/integrations?ok=" + encodeURIComponent("Clé créée : copiez-la maintenant, elle ne sera plus affichée.");
+    (await cookies()).set("lbc_new_key", key, { httpOnly: true, maxAge: 60, path: "/app/vendre", sameSite: "strict" });
+    return withOk(backTo(fd), "Clé créée : copiez-la maintenant, elle ne sera plus affichée.");
   });
 }
 
@@ -164,19 +207,22 @@ export async function revokeApiKeyAction(fd: FormData) {
   const ctx = await requireOrg();
   await revokeApiKey(ctx.org.id, str(fd, "id"));
   await audit("api_key.revoke", { userId: ctx.user.id, orgId: ctx.org.id, targetId: str(fd, "id") });
-  redirect("/app/vendre/integrations?ok=" + encodeURIComponent("Clé révoquée."));
+  redirect(withOk(backTo(fd), "Clé révoquée."));
 }
 
 export async function createWebhookAction(fd: FormData) {
   const ctx = await requireOrg();
-  await runAction("/app/vendre/integrations", async () => {
-    if (!hasFeature(ctx.org, "webhooks")) throw new BusinessError("Les webhooks sont inclus dans la formule Connecté.");
+  await runAction(backTo(fd), async () => {
+    if (!(await getEntitlements(ctx.org)).canUseWebhooks) throw new BusinessError("Les webhooks sont inclus dans la formule Connecté.");
     const url = z.string().url("URL invalide").refine((u) => u.startsWith("https://") || process.env.NODE_ENV !== "production", "HTTPS obligatoire").parse(str(fd, "url"));
     const events = fd.getAll("events").map(String).filter((e) => ["lot.sold", "payment.released"].includes(e));
     const db = await getDb();
-    await db.query("insert into webhooks(organization_id, url, secret, events) values ($1,$2,$3,$4)", [ctx.org.id, url, `whsec_${randomToken(24)}`, events.length ? events : ["lot.sold", "payment.released"]]);
+    const secret = `whsec_${randomToken(24)}`;
+    await db.query("insert into webhooks(organization_id, url, secret, events) values ($1,$2,$3,$4)", [ctx.org.id, url, secret, events.length ? events : ["lot.sold", "payment.released"]]);
     await audit("webhook.create", { userId: ctx.user.id, orgId: ctx.org.id, details: { url } });
-    return withOk("/app/vendre/integrations", "Webhook ajouté.");
+    // Secret de signature affiché une seule fois (comme les clés API).
+    (await cookies()).set("lbc_new_hook", secret, { httpOnly: true, maxAge: 60, path: "/app/vendre", sameSite: "strict" });
+    return withOk(backTo(fd), "Webhook ajouté : copiez son secret de signature maintenant.");
   });
 }
 
@@ -184,7 +230,7 @@ export async function deleteWebhookAction(fd: FormData) {
   const ctx = await requireOrg();
   const db = await getDb();
   await db.query("delete from webhooks where id = $1 and organization_id = $2", [str(fd, "id"), ctx.org.id]);
-  redirect("/app/vendre/integrations");
+  redirect(backTo(fd));
 }
 
 export async function generateCertificateAction(fd: FormData) {

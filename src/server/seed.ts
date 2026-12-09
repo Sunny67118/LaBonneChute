@@ -1,6 +1,7 @@
 import type { Db, Queryable } from "./db";
 import bcrypt from "bcryptjs";
-import { DEFAULT_SETTINGS, getFeeRates } from "./settings";
+import { DEFAULT_SETTINGS } from "./settings";
+import { getEntitlements } from "./entitlements";
 import { LEGAL_TEXTS } from "./legal-texts";
 import { createLot } from "./lots";
 import { generateTransactionDocuments } from "./documents";
@@ -281,12 +282,12 @@ export async function seed(db: Db | Queryable) {
     const other = buyers[(i * 3) % buyers.length].id;
     const buyer = forDemo || other === l.seller ? demoBuyer : other;
     const lot = (await q.query<{ total_price_cents: string; lat: number; lng: number; estimated_weight_kg: string; seller_org_id: string }>("select * from lots where id = $1", [l.id]))[0];
-    const sellerOrg = (await q.query<{ plan: string; subscription_status: string }>("select plan, subscription_status from organizations where id = $1", [l.seller]))[0];
     const buyerOrg = (await q.query<{ lat: number; lng: number }>("select lat, lng from organizations where id = $1", [buyer]))[0];
-    const plan = sellerOrg.plan !== "essentiel" && sellerOrg.subscription_status === "active" ? sellerOrg.plan : "essentiel";
+    const ent = await getEntitlements(l.seller, q);
+    const plan = ent.plan;
     const logistics = stage === "livre" || i === 2 ? "livraison" : "enlevement";
     const delivery = logistics === "livraison" ? 9800 : 0;
-    const fees = computeFees(Number(lot.total_price_cents), await getFeeRates(plan as "essentiel" | "volume" | "connecte", q), delivery);
+    const fees = computeFees(Number(lot.total_price_cents), ent, delivery);
     const daysAgo = 3 + i * 4;
     const paid = stage !== "en_attente_paiement";
     const actual = stage === "libere" ? Math.round(Number(lot.estimated_weight_kg) * (0.92 + rnd() * 0.12)) : null;
@@ -390,7 +391,9 @@ export async function seed(db: Db | Queryable) {
     await q.query("delete from notifications where link like $1", [`%${lot.id}%`]);
     const l = (await q.query<{ total_price_cents: string; lat: number; lng: number }>("select total_price_cents, lat, lng from lots where id = $1", [lot.id]))[0];
     const bo = (await q.query<{ lat: number; lng: number }>("select lat, lng from organizations where id = $1", [buyerId]))[0];
-    const fees = computeFees(Number(l.total_price_cents), await getFeeRates("essentiel", q), 0);
+    // Historique : ventes réalisées sous Essentiel (taux de la grille, pas de valeur codée en dur).
+    const grid = await getEntitlements({ plan: "essentiel" }, q);
+    const fees = computeFees(Number(l.total_price_cents), grid, 0);
     const actual = Math.round(kg * (0.94 + rnd() * 0.1));
     const days = monthsAgo * 30 + 3 + Math.floor(rnd() * 20);
     await q.query(

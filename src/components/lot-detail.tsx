@@ -1,15 +1,15 @@
 /** Fiche lot (un composant pour /catalogue/[id] et /app/acheter/catalogue/[id]). */
+import { nowMs } from "@/lib/time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BadgeCheck, Leaf, Lock, MapPin, MessageCircleQuestion, Ruler, Star, Truck, Warehouse } from "lucide-react";
 import type { Ctx } from "@/server/auth";
 import { getDb } from "@/server/db";
-import { getFeeRates } from "@/server/settings";
+import { getEntitlements } from "@/server/entitlements";
 import { deliveryQuote } from "@/server/transactions";
 import { isStripeEnabled } from "@/server/stripe";
 import { searchCatalog, type LotRow } from "@/server/lots";
 import { computeFees } from "@/lib/pricing";
-import { effectivePlan } from "@/lib/entitlements";
 import { blurCoordinate, haversineKm } from "@/lib/geo";
 import { Alert, Badge, Button, ButtonLink, Card, Flash, MaterialDot, Section } from "@/components/ui";
 import { LotPhotos } from "@/components/lot-photos";
@@ -38,7 +38,8 @@ export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ct
   );
   if (!lot) notFound();
   const isOwner = org?.id === lot.seller_org_id;
-  const fees = computeFees(Number(lot.total_price_cents), await getFeeRates(effectivePlan({ plan: lot.plan, subscription_status: lot.subscription_status })));
+  const sellerEnt = await getEntitlements(lot.seller_org_id);
+  const fees = computeFees(Number(lot.total_price_cents), sellerEnt);
   const distance = org?.lat != null && lot.lat != null ? haversineKm(org.lat, org.lng!, lot.lat, lot.lng!) : null;
   const quote = org?.can_buy && !isOwner && lot.status === "publie" ? await deliveryQuote(lot.id, org.id) : null;
   const myTx = org ? await db.one<{ id: string }>("select id from transactions where lot_id = $1 and buyer_org_id = $2 and status <> 'annule'", [id, org.id]) : null;
@@ -48,7 +49,7 @@ export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ct
   ).filter((l) => l.id !== lot.id).slice(0, 3);
   const tonnes = Number(lot.estimated_weight_kg) / 1000;
   const co2 = lot.factor == null ? null : tonnes * Number(lot.factor);
-  const minSlot = new Date(Date.now() + 86400_000).toISOString().slice(0, 16);
+  const minSlot = new Date(nowMs() + 86400_000).toISOString().slice(0, 16);
   const back = `${basePath}/${lot.id}`;
   const canBuyHere = !myTx && lot.status === "publie" && ctx && !isOwner && org?.can_buy;
 
@@ -179,11 +180,17 @@ export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ct
             <dl className="tabular grid grid-cols-[1fr_auto] gap-y-1.5 rounded-[12px] bg-bg-1 p-3 text-sm">
               <dt className="text-text-2">Prix affiché</dt>
               <dd>{eur(fees.lotPriceCents)}</dd>
-              <dt className="text-text-2">+ Frais de service ({Math.round((fees.buyerFeeCents / Math.max(1, fees.lotPriceCents)) * 100)} %)</dt>
+              <dt className="text-text-2">+ Frais de service acheteur ({Math.round(sellerEnt.buyerFeeRate * 100)} %)</dt>
               <dd>{eur(fees.buyerFeeCents)}</dd>
-              <dt className="border-t border-line pt-1.5 font-semibold">= Total</dt>
+              <dt className="border-t border-line pt-1.5 font-semibold">= Total acheteur</dt>
               <dd className="border-t border-line pt-1.5 font-bold">{eur(fees.buyerTotalCents)}</dd>
             </dl>
+            {isOwner && (
+              <p className="tabular rounded-[12px] border border-line p-3 text-sm">
+                Votre net vendeur : <strong>{eur(fees.sellerNetCents)}</strong> (commission vendeur {Math.round(sellerEnt.sellerCommissionRate * 100)} %, formule actuelle).
+                <span className="block text-xs text-text-3">Les frais de service acheteur sont payés par l&apos;acheteur, quelle que soit votre formule.</span>
+              </p>
+            )}
             <p className="flex items-start gap-2 text-xs text-text-2">
               <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" aria-hidden /> Paiement retenu jusqu&apos;à votre réception : le vendeur n&apos;est payé qu&apos;après votre pesée.
             </p>

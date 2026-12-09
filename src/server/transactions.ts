@@ -1,7 +1,8 @@
 import "server-only";
 import { getDb, type Queryable } from "./db";
 import { humanRef } from "./crypto";
-import { getFeeRates, getNumber } from "./settings";
+import { getNumber } from "./settings";
+import { getEntitlements } from "./entitlements";
 import { getCarrierProvider } from "./carriers";
 import { generateTransactionDocuments, regenerateCessionWithActualWeight } from "./documents";
 import { audit, notify } from "./notify";
@@ -11,7 +12,6 @@ import { UserError } from "@/lib/errors";
 import { appUrl, getStripe } from "./stripe";
 import { log } from "./log";
 import { computeFees } from "@/lib/pricing";
-import { effectivePlan } from "@/lib/entitlements";
 import { addBusinessDays, assertLotTransition, assertTxTransition, canReleasePayment, type LotStatus, type TxStatus } from "@/lib/lot-status";
 import { haversineKm } from "@/lib/geo";
 import { eur } from "@/lib/format";
@@ -101,18 +101,16 @@ export async function startPurchase(input: { lotId: string; buyerOrgId: string; 
       [input.buyerOrgId],
     );
     if (!buyer?.can_buy || buyer.status !== "active") throw new BusinessError("Votre organisation n'est pas habilitée à acheter.");
-    const seller = await q.one<{ plan: "essentiel" | "volume" | "connecte"; subscription_status: string }>(
-      "select plan, subscription_status from organizations where id = $1",
-      [lot.seller_org_id],
-    );
-    const plan = effectivePlan({ plan: seller!.plan, subscription_status: seller!.subscription_status });
-    const fees = computeFees(Number(lot.total_price_cents), await getFeeRates(plan, q), quote?.costCents ?? 0);
+    // Conditions figées à la commande : droits ACTUELS du vendeur (relus en base), puis snapshot dans la transaction.
+    const ent = await getEntitlements(lot.seller_org_id, q);
+    const plan = ent.plan;
+    const fees = computeFees(Number(lot.total_price_cents), ent, quote?.costCents ?? 0);
     const distance = buyer.lat != null && buyer.lng != null ? haversineKm(lot.lat, lot.lng, buyer.lat, buyer.lng) : null;
     const row = await q.one<TxRow>(
       `insert into transactions(reference, lot_id, seller_org_id, buyer_org_id, lot_price_cents, buyer_fee_cents, seller_commission_cents,
         seller_net_cents, platform_revenue_cents, payment_fee_cents, delivery_cost_cents, buyer_total_cents, seller_plan, logistics,
-        pickup_slot, payment_mode, distance_km)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) returning *`,
+        pickup_slot, payment_mode, distance_km, commission_rate_bps, buyer_fee_bps, plan_at_purchase, entitlements_snapshot)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$13,$20) returning *`,
       [
         humanRef("TX"),
         lot.id,
@@ -131,6 +129,9 @@ export async function startPurchase(input: { lotId: string; buyerOrgId: string; 
         input.pickupSlot || null,
         stripe ? "stripe" : "simule",
         distance,
+        Math.round(ent.sellerCommissionRate * 10000),
+        Math.round(ent.buyerFeeRate * 10000),
+        JSON.stringify(ent),
       ],
     );
     await moveLot(q, lot.id, "reserve");

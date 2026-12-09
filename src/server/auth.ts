@@ -18,6 +18,8 @@ export interface SessionUser {
   is_admin: boolean;
   /** Préférence d'interface (mode Vendre / Acheter) — pas un droit. */
   last_mode: "sell" | "buy" | null;
+  /** Dernier mode d'ajout utilisé dans « Déclarer des chutes ». */
+  last_entry_mode: "photo" | "excel" | "api" | null;
 }
 
 export type UiMode = "sell" | "buy";
@@ -45,6 +47,12 @@ export interface Org {
   rse_option: boolean;
   subscription_status: string;
   subscription_trial_ends_at: string | null;
+  pending_plan: PlanCode | null;
+  pending_plan_effective_at: string | null;
+  current_period_end: string | null;
+  grace_until: string | null;
+  trial_used: boolean;
+  entitlements_version: number;
   connector_setup_paid: boolean;
   verification_status: string;
   status: string;
@@ -111,7 +119,7 @@ export const getCtx = cache(async (): Promise<Ctx | null> => {
   if (!token) return null;
   const db = await getDb();
   const user = await db.one<SessionUser>(
-    `select u.id, u.email, u.full_name, u.is_admin, u.last_mode from sessions s join users u on u.id = s.user_id
+    `select u.id, u.email, u.full_name, u.is_admin, u.last_mode, u.last_entry_mode from sessions s join users u on u.id = s.user_id
      where s.token_hash = $1 and s.expires_at > now()`,
     [sha256(token)],
   );

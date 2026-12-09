@@ -56,12 +56,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             <span className="block text-sm opacity-80">Une photo de la benne : matière, poids et prix proposés en 30 secondes.</span>
           </span>
         </Link>
-        <Link href={org.plan === "essentiel" ? "/app/abonnement" : "/app/vendre/import"} className="lift flex flex-col justify-center gap-1 rounded-[20px] border border-line bg-bg-2 p-4 hover:border-line-strong">
+        <Link href="/app/vendre/declarer?mode=excel" className="lift flex flex-col justify-center gap-1 rounded-[20px] border border-line bg-bg-2 p-4 hover:border-line-strong">
           <FileSpreadsheet className="h-5 w-5 text-accent" aria-hidden />
           <span className="font-semibold">Import Excel / CSV</span>
           <span className="text-xs text-text-2">{org.plan === "essentiel" ? "Avec la formule Volume" : "Des dizaines de lots d'un coup"}</span>
         </Link>
-        <Link href={org.plan === "connecte" ? "/app/vendre/integrations" : "/app/abonnement"} className="lift flex flex-col justify-center gap-1 rounded-[20px] border border-line bg-bg-2 p-4 hover:border-line-strong">
+        <Link href="/app/vendre/declarer?mode=api" className="lift flex flex-col justify-center gap-1 rounded-[20px] border border-line bg-bg-2 p-4 hover:border-line-strong">
           <Plug className="h-5 w-5 text-accent" aria-hidden />
           <span className="font-semibold">Connecteur ERP / API</span>
           <span className="text-xs text-text-2">{org.plan === "connecte" ? "Clés, webhooks, journal" : "Avec la formule Connecté"}</span>

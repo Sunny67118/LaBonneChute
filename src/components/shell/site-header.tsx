@@ -15,7 +15,8 @@ const LINKS = [
 
 export function SiteHeader({ signedIn }: { signedIn: boolean }) {
   const [hidden, setHidden] = useState(false);
-  const [open, setOpen] = useState(false);
+  // Menu ouvert pour une page donnée : il se referme de lui-même à la navigation.
+  const [openPath, setOpenPath] = useState<string | null>(null);
   const last = useRef(0);
   const path = usePathname();
   useEffect(() => {
@@ -27,7 +28,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
     window.addEventListener("scroll", on, { passive: true });
     return () => window.removeEventListener("scroll", on);
   }, []);
-  useEffect(() => setOpen(false), [path]);
+  const open = openPath === path;
   return (
     <header className={clsx("glass sticky top-0 z-50 border-b border-line/70 transition-transform duration-300", hidden && !open && "-translate-y-full")}>
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4">
@@ -57,7 +58,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
             </>
           )}
         </div>
-        <button type="button" className="ml-auto grid h-11 w-11 place-items-center rounded-lg hover:bg-bg-3 md:hidden" aria-expanded={open} aria-label={open ? "Fermer le menu" : "Ouvrir le menu"} onClick={() => setOpen(!open)}>
+        <button type="button" className="ml-auto grid h-11 w-11 place-items-center rounded-lg hover:bg-bg-3 md:hidden" aria-expanded={open} aria-label={open ? "Fermer le menu" : "Ouvrir le menu"} onClick={() => setOpenPath(open ? null : path)}>
           {open ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
         </button>
       </div>

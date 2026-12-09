@@ -49,7 +49,7 @@ describe("Achat, paiement sécurisé et libération", () => {
     expect(Number(lot.total_price_cents)).toBe(100_000);
 
     const { tx, url } = await startPurchase({ lotId: lot.id, buyerOrgId: buyer, userId: user, logistics: "enlevement" });
-    expect(url).toBe(`/paiement/${tx.id}`); // mode simulé sans Stripe
+    expect(url).toBe(`/app/acheter/paiement/${tx.id}`); // mode simulé sans Stripe
     expect(Number(tx.buyer_total_cents)).toBe(106_000);
     expect(Number(tx.seller_net_cents)).toBe(94_000);
     expect(Number(tx.platform_revenue_cents)).toBe(12_000);

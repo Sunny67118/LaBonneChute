@@ -1,6 +1,6 @@
 import "server-only";
 import { getDb, type Queryable } from "./db";
-import type { FeeRates, PlanCode, PriceBounds } from "@/lib/pricing";
+import type { PlanCode, PriceBounds } from "@/lib/pricing";
 
 /** Paramètres modifiables par l'admin (table `settings`). Valeurs par défaut = celles du cahier des charges. */
 export const DEFAULT_SETTINGS = {
@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = {
   price_coef_min: { value: 0.4, description: "Coefficient minimum conseillé" },
   price_coef_max: { value: 0.6, description: "Coefficient maximum conseillé" },
   first_month_free: { value: true, description: "Premier mois gratuit sur les abonnements" },
+  grace_period_days: { value: 7, description: "Période de grâce après un défaut de paiement d'abonnement (jours)" },
   ai_confidence_threshold: { value: 0.6, description: "Seuil de confiance IA sous lequel on bascule en formulaire manuel" },
   auto_release_business_days: { value: 5, description: "Libération automatique des fonds après N jours ouvrés sans litige" },
   lot_expiry_days: { value: 30, description: "Expiration des annonces sans acheteur (jours)" },
@@ -60,17 +61,6 @@ export async function getPlans(q?: Queryable): Promise<PlanRow[]> {
   return db.query<PlanRow>(
     "select * from plans order by case code when 'essentiel' then 1 when 'volume' then 2 else 3 end",
   );
-}
-
-export async function getFeeRates(sellerPlan: PlanCode, q?: Queryable): Promise<FeeRates> {
-  const s = await getSettings(q);
-  const plans = await getPlans(q);
-  const p = plans.find((x) => x.code === sellerPlan) ?? plans.find((x) => x.code === "essentiel");
-  return {
-    buyerFeeRate: Number(s.buyer_fee_rate),
-    sellerCommissionRate: Number(p?.seller_commission_rate ?? 0.06),
-    paymentFeeRate: Number(s.payment_fee_rate),
-  };
 }
 
 export async function getPriceBounds(q?: Queryable): Promise<PriceBounds> {

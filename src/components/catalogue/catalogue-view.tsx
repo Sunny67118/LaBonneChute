@@ -1,4 +1,5 @@
 /** Catalogue (un seul composant) : public (/catalogue) et dans l'espace (/app/acheter/catalogue). */
+import { nowMs } from "@/lib/time";
 import Link from "next/link";
 import { Suspense } from "react";
 import { BellPlus, LogIn } from "lucide-react";
@@ -30,7 +31,7 @@ export async function CatalogueView({ sp, ctx, basePath, onlyFavorites = false }
     { sort: sp.tri, favoritesOf: org?.id, onlyFavorites },
   );
   const canFavorite = Boolean(org?.can_buy);
-  const now = Date.now();
+  const now = nowMs();
   const alertHref = `/app/acheter/alertes?${new URLSearchParams(Object.entries({ matiere: sp.matiere ?? "", forme: sp.forme ?? "", prix: sp.prix ?? "" }).filter(([, v]) => v)).toString()}`;
   return (
     <div className="flex flex-col gap-4">

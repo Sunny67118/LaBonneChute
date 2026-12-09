@@ -20,7 +20,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   if (!lot) notFound();
   const [buyers, sugg, tx, threads] = await Promise.all([
     findEligibleBuyers(lot),
-    suggestPrice({ material: lot.material, form: lot.form, weightKg: Number(lot.estimated_weight_kg), pricePerTonneCents: Number(lot.price_per_t_cents), sellerPlan: ctx.org.plan, subscriptionStatus: ctx.org.subscription_status }),
+    suggestPrice({ material: lot.material, form: lot.form, weightKg: Number(lot.estimated_weight_kg), pricePerTonneCents: Number(lot.price_per_t_cents), sellerOrgId: ctx.org.id }),
     db.one<{ id: string; status: string }>("select id, status from transactions where lot_id = $1 and status not in ('annule') order by created_at desc limit 1", [id]),
     db.query<{ buyer: string; name: string; n: number }>(
       "select m.thread_buyer_org_id as buyer, o.name, count(*)::int as n from messages m join organizations o on o.id = m.thread_buyer_org_id where m.lot_id = $1 group by 1, 2",
