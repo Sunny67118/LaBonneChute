@@ -1,0 +1,9 @@
+.data
+.next
+node_modules
+test-results
+playwright-report
+.env*
+!.env.example
+*.pem
+*.key

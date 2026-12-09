@@ -124,24 +124,43 @@ export async function migrate(db: Db) {
   }
 }
 
+async function seedIfEmpty(db: Db) {
+  const has = await db.one<{ n: number }>("select count(*)::int as n from organizations");
+  if (!has || has.n === 0) {
+    const { seed } = await import("./seed");
+    await seed(db);
+  }
+}
+
 async function init(): Promise<Db> {
   const url = process.env.DATABASE_URL;
-  const db = url
-    ? await createPg(url)
-    : await createPglite(process.env.PGLITE_DIR === "memory" ? undefined : (process.env.PGLITE_DIR ?? ".data/pglite"));
-  if (!url || process.env.AUTO_MIGRATE === "true") await migrate(db);
-  if (!url && process.env.AUTO_SEED !== "false") {
-    const has = await db.one<{ n: number }>("select count(*)::int as n from organizations");
-    if (!has || has.n === 0) {
-      const { seed } = await import("./seed");
-      await seed(db);
-    }
+  if (!url) {
+    const db = await createPglite(process.env.PGLITE_DIR === "memory" ? undefined : (process.env.PGLITE_DIR ?? ".data/pglite"));
+    await migrate(db);
+    if (process.env.AUTO_SEED !== "false") await seedIfEmpty(db);
+    return db;
+  }
+  const db = await createPg(url);
+  // Postgres : migrations (AUTO_MIGRATE=true) et données de démo (AUTO_SEED=true) au démarrage,
+  // sous verrou consultatif pour que plusieurs instances serverless ne les appliquent pas en même temps.
+  if (process.env.AUTO_MIGRATE === "true" || process.env.AUTO_SEED === "true") {
+    await db.tx(async (q) => {
+      await q.query("select pg_advisory_xact_lock(724519)");
+      if (process.env.AUTO_MIGRATE === "true") await migrate(db);
+      if (process.env.AUTO_SEED === "true") await seedIfEmpty(db);
+    });
   }
   return db;
 }
 
 export function getDb(): Promise<Db> {
-  if (!g.__lbcDb) g.__lbcDb = init();
+  if (!g.__lbcDb) {
+    g.__lbcDb = init();
+    // Échec d'initialisation (réseau, migration) : on retentera à la requête suivante.
+    g.__lbcDb.catch(() => {
+      g.__lbcDb = undefined;
+    });
+  }
   return g.__lbcDb;
 }
 

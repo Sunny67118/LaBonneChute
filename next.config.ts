@@ -29,6 +29,8 @@ const nextConfig: NextConfig = {
   // Modèle de rendu dynamique classique (données toujours fraîches) — voir DECISIONS.md.
   cacheComponents: false,
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  // Les migrations SQL sont lues à l'exécution (AUTO_MIGRATE) : on les embarque dans les fonctions serverless.
+  outputFileTracingIncludes: { "/**": ["./supabase/migrations/**"] },
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   turbopack: {
     rules: {
