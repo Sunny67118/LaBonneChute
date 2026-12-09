@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 const PUBLIC = ["/", "/tarifs", "/aide", "/connexion", "/inscription", "/statut", "/legal/cgu", "/legal/methodologie", "/api/docs"];
-const SELLER = ["/tableau-de-bord", "/declarer", "/lots", "/ventes", "/documents", "/impact", "/import", "/abonnement", "/integrations", "/parametres", "/qr-imprimer", "/notifications"];
-const BUYER = ["/catalogue", "/achats", "/alertes"];
+const SELLER = ["/app", "/app/vendre", "/app/vendre/declarer", "/app/vendre/lots", "/app/vendre/ventes", "/app/vendre/import", "/app/vendre/integrations", "/app/vendre/qr", "/app/documents", "/app/impact", "/app/abonnement", "/app/compte", "/app/notifications", "/app/messages"];
+const BUYER = ["/app/acheter", "/app/acheter/catalogue", "/app/acheter/favoris", "/app/acheter/achats", "/app/acheter/alertes", "/catalogue"];
 const ADMIN = ["/admin", "/admin/organisations", "/admin/lots", "/admin/transactions", "/admin/litiges", "/admin/matching", "/admin/referentiels", "/admin/regions", "/admin/prospects", "/admin/audit", "/admin/emails", "/admin/textes"];
 
 async function check(page: import("@playwright/test").Page, url: string) {
@@ -23,7 +23,7 @@ for (const [email, urls] of [["vendeur@demo", SELLER], ["acheteur@demo", BUYER],
     await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Mot de passe").fill("demo1234");
     await page.getByRole("button", { name: "Se connecter" }).click();
-    await page.waitForURL(/tableau-de-bord|admin/);
+    await page.waitForURL(/\/app\/|\/admin/);
     for (const u of urls) await check(page, u);
   });
 }

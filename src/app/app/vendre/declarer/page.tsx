@@ -17,8 +17,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       </div>
     );
   return (
-    <div className="mx-auto max-w-2xl">
-      <PageHeader title="Déclarer une chute" subtitle="Une photo, quelques clics. Vous validez toujours ce qui est proposé." />
+    <div className="mx-auto max-w-4xl">
+      <PageHeader eyebrow="Vendre" title="Déclarer une chute" subtitle="Une photo, quelques clics. Vous validez toujours ce qui est proposé." />
       <Flash sp={sp} />
       {ctx.org.lat == null && <div className="mb-4"><Alert>Adresse non géolocalisée : complétez-la dans les paramètres pour pouvoir publier.</Alert></div>}
       <DeclareFlow action={declareLotAction} defaultAddress={ctx.org.address ?? ""} />
