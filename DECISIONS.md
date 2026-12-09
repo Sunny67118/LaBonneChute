@@ -48,3 +48,31 @@ Décisions prises sans validation préalable, comme demandé par le cahier des c
 | M11 | API v1 par clé (`lbc_live_…`, stockée hachée), réservée à la formule Connecté. Webhooks sortants signés `X-LBC-Signature`. | Formule Connecté. Le choix d'ERP prioritaire reste ouvert (voir ROADMAP). |
 | M12 | Interface en français, code en anglais. Montants en centimes, poids en kg. | Cahier des charges. |
 | M13 | Seed : 27 entreprises **fictives** suffixées « (démo) », SIRET fictifs commençant par `00000`, villes alsaciennes réelles. | Pas de vraie raison sociale ni de donnée personnelle. |
+
+## Complément n°2 (décembre 2026)
+
+### C0 — Commission inchangée après passage Essentiel → Volume : analyse de cause
+- **Reproduction.** Un test (`tests/integration/subscription-fees.test.ts`) a été écrit d'abord.
+  - En **paiement simulé**, pour une organisation neuve, le calcul serveur était déjà correct : la commission passait à 0 %. Vérifié aussi dans l'interface : fiche lot de 502 € nets (6 %) à 534 € nets (0 %).
+- **Causes réelles trouvées dans le code :**
+  1. **(a/f) Mode Stripe :**
+     - le webhook `customer.subscription.updated` ne mettait à jour que le *statut*, jamais la *formule* : une montée faite via Stripe (portail, changement de prix) laissait `organizations.plan` à l'ancienne valeur, donc la commission restait à 6 % ;
+     - `invoice.paid` et `invoice.payment_failed` n'étaient pas traités ;
+     - les webhooks n'étaient pas idempotents.
+  2. **(b) Changement de formule avec un abonnement existant :** il créait une *nouvelle* session Checkout, donc un second abonnement, au lieu de modifier l'abonnement en cours.
+  3. **(e) Calcul dupliqué :** quatre implémentations (`effectivePlan` + `getFeeRates`) dans la fiche lot, la suggestion de prix, la création de transaction et le seed. Le seed testait `status === 'active'` sans tenir compte de l'essai.
+  4. **(c) Essai simulé :** il n'expirait jamais.
+  5. **Perception :** le **frais de service acheteur (6 %)** reste dû quelle que soit la formule. Il était libellé « Frais de service » sans préciser qui le paie, ce qui peut se lire comme un bug.
+- **Correction à la racine :**
+  - `getEntitlements(org)` (`src/server/entitlements.ts`, logique pure dans `src/lib/entitlements.ts`) et `computeFees(montant, droits)` sont désormais les seuls points de calcul. Les taux viennent de `plans` et `settings`.
+  - Les lots ne stockent aucun frais dérivé. Le net vendeur est recalculé à l'affichage.
+  - La transaction fige `commission_rate_bps`, `buyer_fee_bps`, `plan_at_purchase` et `entitlements_snapshot`.
+  - Libellés distincts : « Commission vendeur » et « Frais de service acheteur ».
+- **Frais de paiement (~1 %) :** suivi interne seulement (`payment_fee_cents`). Il n'est jamais montré au vendeur ; il est visible dans l'admin.
+
+### C2 — Choix d'implémentation
+- **Descente Volume ← Connecté avec Stripe :** la date d'effet est stockée en base (`pending_plan`, `pending_plan_effective_at`). Le cron applique ensuite le changement de prix Stripe sans prorata. Pas de *Subscription Schedules* : c'est plus simple et testable sans Stripe. Une descente vers Essentiel utilise `cancel_at_period_end`.
+- **Droits calculés à la volée** avec la date courante : une échéance (descente, fin d'essai, fin de grâce) s'applique même si le cron n'est pas encore passé. Le cron ne fait que matérialiser l'échéance et envoyer les e-mails.
+- **Temps réel sans Supabase Realtime** (base Neon ou PGlite) : la version `organizations.entitlements_version` est incrémentée à chaque changement. Les onglets du même navigateur sont prévenus par `BroadcastChannel`. Les autres sessions vérifient au retour au premier plan et toutes les 30 s, puis lancent `router.refresh()`.
+- **Mode d'ajout mémorisé :** `users.last_entry_mode`. `/app/vendre/import` redirige vers l'onglet Excel de « Déclarer ».
+- **Secret de webhook sortant :** il n'est plus affiché en permanence. Il est montré une seule fois à la création, comme les clés API.
