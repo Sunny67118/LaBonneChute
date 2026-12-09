@@ -7,6 +7,7 @@ import { generateTransactionDocuments, regenerateCessionWithActualWeight } from 
 import { audit, notify } from "./notify";
 import { emitWebhook } from "./webhooks-out";
 import { declareTransaction } from "./trackdechets";
+import { UserError } from "@/lib/errors";
 import { appUrl, getStripe } from "./stripe";
 import { log } from "./log";
 import { computeFees } from "@/lib/pricing";
@@ -47,7 +48,7 @@ export interface TxRow {
   created_at: string;
 }
 
-export class BusinessError extends Error {}
+export class BusinessError extends UserError {}
 
 async function moveLot(q: Queryable, lotId: string, to: LotStatus) {
   const lot = await q.one<{ status: LotStatus }>("select status from lots where id = $1", [lotId]);

@@ -1,4 +1,5 @@
 "use server";
+import { UserError } from "@/lib/errors";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { getDb } from "@/server/db";
@@ -30,10 +31,10 @@ export async function loginAction(fd: FormData) {
   const next = safeNext(str(fd, "next"));
   await runAction(`/connexion?next=${encodeURIComponent(next)}`, async () => {
     const email = str(fd, "email").toLowerCase();
-    if (!(await rateLimit(`login:${await clientIp()}`, 20, 600))) throw new Error("Trop de tentatives. Réessayez dans quelques minutes.");
+    if (!(await rateLimit(`login:${await clientIp()}`, 20, 600))) throw new UserError("Trop de tentatives. Réessayez dans quelques minutes.");
     const db = await getDb();
     const u = await db.one<{ id: string; password_hash: string | null }>("select id, password_hash from users where email = $1", [email]);
-    if (!u?.password_hash || !(await verifyPassword(str(fd, "password"), u.password_hash))) throw new Error("E-mail ou mot de passe incorrect.");
+    if (!u?.password_hash || !(await verifyPassword(str(fd, "password"), u.password_hash))) throw new UserError("E-mail ou mot de passe incorrect.");
     await createSession(u.id);
     await audit("auth.login", { userId: u.id });
     return next;
@@ -44,8 +45,8 @@ export async function magicLinkAction(fd: FormData) {
   const next = safeNext(str(fd, "next"));
   await runAction("/connexion", async () => {
     const email = str(fd, "email").toLowerCase();
-    if (!email.includes("@")) throw new Error("Indiquez une adresse e-mail valide.");
-    if (!(await rateLimit(`magic:${email}`, 5, 900))) throw new Error("Trop de demandes. Réessayez plus tard.");
+    if (!email.includes("@")) throw new UserError("Indiquez une adresse e-mail valide.");
+    if (!(await rateLimit(`magic:${email}`, 5, 900))) throw new UserError("Trop de demandes. Réessayez plus tard.");
     const db = await getDb();
     const u = await db.one("select id from users where email = $1", [email]);
     // Réponse identique que le compte existe ou non (pas d'énumération des comptes).
@@ -94,10 +95,10 @@ async function createOrganization(userId: string, fd: FormData) {
     can_sell: fd.get("can_sell") === "on",
     can_buy: fd.get("can_buy") === "on",
   });
-  if (!o.can_sell && !o.can_buy) throw new Error("Cochez au moins « je vends » ou « j'achète ».");
+  if (!o.can_sell && !o.can_buy) throw new UserError("Cochez au moins « je vends » ou « j'achète ».");
   const db = await getDb();
   const exists = await db.one("select 1 from organizations where siret = $1", [o.siret]);
-  if (exists) throw new Error("Une organisation existe déjà avec ce SIRET : demandez à son propriétaire de vous inviter.");
+  if (exists) throw new UserError("Une organisation existe déjà avec ce SIRET : demandez à son propriétaire de vous inviter.");
   const [company, geo] = await Promise.all([lookupSiret(o.siret), geocode(o.address)]);
   const verified = company && company.active && company.name ? "verified" : "manual_review";
   const lat = geo?.lat ?? company?.lat ?? null;
@@ -116,11 +117,11 @@ async function createOrganization(userId: string, fd: FormData) {
 
 export async function signupAction(fd: FormData) {
   await runAction("/inscription", async () => {
-    if (!(await rateLimit(`signup:${await clientIp()}`, 10, 3600))) throw new Error("Trop d'inscriptions depuis cette adresse. Réessayez plus tard.");
-    if (fd.get("cgu") !== "on") throw new Error("Vous devez accepter les CGU.");
+    if (!(await rateLimit(`signup:${await clientIp()}`, 10, 3600))) throw new UserError("Trop d'inscriptions depuis cette adresse. Réessayez plus tard.");
+    if (fd.get("cgu") !== "on") throw new UserError("Vous devez accepter les CGU.");
     const u = SignupSchema.parse({ email: str(fd, "email"), password: str(fd, "password"), full_name: str(fd, "full_name") });
     const db = await getDb();
-    if (await db.one("select 1 from users where email = $1", [u.email])) throw new Error("Un compte existe déjà avec cet e-mail. Connectez-vous.");
+    if (await db.one("select 1 from users where email = $1", [u.email])) throw new UserError("Un compte existe déjà avec cet e-mail. Connectez-vous.");
     // Validation de l'organisation avant de créer l'utilisateur (erreurs regroupées)
     OrgSchema.parse({
       siret: str(fd, "siret"),

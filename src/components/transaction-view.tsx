@@ -29,7 +29,7 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
   );
   if (!tx) notFound();
   const [docs, dispute, myRating, shipment] = await Promise.all([
-    db.query<{ id: string; kind: string; number: string; storage_path: string; created_at: string; template_variant: string | null }>("select * from documents where transaction_id = $1 and organization_id = $2 order by created_at", [txId, org.id]),
+    db.query<{ id: string; kind: string; number: string; storage_path: string; created_at: string; template_variant: string | null }>("select * from documents where transaction_id = $1 and (organization_id = $2 or kind = 'cession') order by created_at", [txId, org.id]),
     db.one<{ id: string; reason: string; status: string; resolution_note: string | null; refund_cents: string | null }>("select * from disputes where transaction_id = $1 order by created_at desc limit 1", [txId]),
     db.one<{ score: number }>("select score from ratings where transaction_id = $1 and rater_org_id = $2", [txId, org.id]),
     db.one<{ carrier_name: string; tracking_ref: string | null; status: string; cost_cents: string }>("select * from shipments where transaction_id = $1", [txId]),

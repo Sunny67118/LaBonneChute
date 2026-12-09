@@ -3,6 +3,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { ZodError } from "zod";
 import { log } from "./log";
 import { TransitionError } from "@/lib/lot-status";
+import { UserError } from "@/lib/errors";
 
 /** Exécute une action de formulaire ; en cas d'erreur métier, redirige avec ?erreur=… (message en français). */
 export async function runAction(backTo: string, fn: () => Promise<string | void>) {
@@ -23,7 +24,7 @@ export function toMessage(e: unknown): string {
   if (e instanceof TransitionError) return "Cette action n'est plus possible dans l'état actuel.";
   if (e instanceof Error) {
     if (/duplicate key|unique/i.test(e.message)) return "Cet élément existe déjà (doublon).";
-    if (e.constructor.name === "BusinessError" || /[éèàç]/.test(e.message)) return e.message;
+    if (e instanceof UserError || /[éèàç]/.test(e.message)) return e.message;
     log.error("action.unexpected", { error: e.message });
     return "Une erreur inattendue est survenue. Réessayez ou contactez l'équipe.";
   }

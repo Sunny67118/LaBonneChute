@@ -47,7 +47,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <Table head={["Identifiant", "Période", "Niveau", "Tonnes", "PDF", "Vérification"]} rows={certs.map((c) => [c.public_id, `${dateFr(c.period_start)} → ${dateFr(c.period_end)}`, c.level, num(c.tonnes_reused, 3), c.storage_path ? <a key="p" className="underline" href={signedUrl(c.storage_path)} target="_blank" rel="noreferrer">📄 PDF</a> : "—", <Link key="v" className="underline" href={`/verifier/${c.public_id}`}>/verifier/{c.public_id}</Link>])} empty="Aucun certificat généré." />
         </div>
       </Card>
-      <Alert>Ceci n&apos;est ni un crédit carbone ni une compensation. Aucun chiffre CO2 n&apos;est affiché sans facteur d&apos;émission renseigné et sourcé.</Alert>
+      <Alert>Relevé d&apos;impact : n&apos;ouvre droit à aucune compensation d&apos;émissions. Aucun chiffre CO2 n&apos;est affiché sans facteur d&apos;émission renseigné et sourcé.</Alert>
       <Card>
         <h2 className="mb-2 font-bold">Méthodologie</h2>
         <ul className="list-disc pl-5 text-sm text-muted">{METHODOLOGY.map((m) => <li key={m}>{m}</li>)}</ul>

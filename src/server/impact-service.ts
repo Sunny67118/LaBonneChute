@@ -50,7 +50,7 @@ export async function impactLines(filter: { orgId?: string; role?: "seller" | "b
 export const METHODOLOGY = [
   "Matière réutilisée (t) : somme des poids réels pesés à la réception (à défaut, poids estimé) des lots vendus via La Bonne Chute et réceptionnés.",
   "Émissions évitées (kg CO2e) = tonnes réutilisées × facteur d'émission de la matière neuve − émissions du transport (tonnes × km × facteur transport). Facteurs issus de la Base Empreinte de l'ADEME, saisis et datés par l'équipe ; s'ils ne sont pas renseignés, le CO2 n'est pas calculé.",
-  "Limites : le gain n'est réel que si l'acheteur aurait sinon acheté de la matière neuve. Pour les métaux, une partie aurait été recyclée : le gain réel se mesure par rapport au recyclage et peut être inférieur. Ce document n'est ni un crédit carbone ni une compensation, et ne peut pas être revendu.",
+  "Limites : le gain n'est réel que si l'acheteur aurait sinon acheté de la matière neuve. Pour les métaux, une partie aurait été recyclée : le gain réel se mesure par rapport au recyclage et peut être inférieur. Ce document est un relevé d'impact : il n'ouvre droit à aucune compensation d'émissions et ne peut être ni vendu ni échangé.",
   "Cibles ODD 12 : 12.2 (gestion durable des ressources), 12.5 (réduction des déchets, réutilisation), 12.6 (inciter les entreprises à rendre compte).",
 ];
 

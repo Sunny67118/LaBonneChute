@@ -30,7 +30,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </dl>
         <ul className="mt-4 text-sm">{c.breakdown.map((b) => <li key={b.material}>{materialLabel(b.material)} : {num(b.tonnes, 3)} t</li>)}</ul>
       </Card>
-      <p className="mt-3 text-xs text-muted">Ce certificat n&apos;est ni un crédit carbone ni une compensation. Méthodologie publiée sur /legal/methodologie. Cibles ODD 12.2, 12.5, 12.6.</p>
+      <p className="mt-3 text-xs text-muted">Relevé d&apos;impact : n&apos;ouvre droit à aucune compensation d&apos;émissions. Méthodologie publiée sur /legal/methodologie. Cibles ODD 12.2, 12.5, 12.6.</p>
     </div>
   );
 }

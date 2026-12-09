@@ -57,7 +57,7 @@ Tarifs indicatifs, susceptibles d'évoluer après validation auprès des usines.
     body: `Indicateurs : matière détournée de la benne (t), matière vierge économisée (t réutilisées, par matière), émissions évitées (kg CO2e), distance moyenne vendeur-acheteur (km), revenus rendus aux PME (€).
 Formule : CO2 évité = tonnes réutilisées × facteur d'émission de la matière neuve − émissions du transport (tonnes × km × facteur transport).
 Sources : facteurs d'émission issus de la Base Empreinte de l'ADEME, saisis, datés et validés par l'équipe dans l'application. Tant qu'un facteur n'est pas renseigné, aucun chiffre CO2 n'est affiché (« CO2 non calculé »).
-Limites : le gain n'est réel que si l'acheteur aurait sinon acheté de la matière neuve. Pour les métaux, une partie de la matière aurait été recyclée : le gain réel se mesure par rapport au recyclage. Ce certificat n'est ni un crédit carbone ni une compensation et ne peut pas être échangé.
+Limites : le gain n'est réel que si l'acheteur aurait sinon acheté de la matière neuve. Pour les métaux, une partie de la matière aurait été recyclée : le gain réel se mesure par rapport au recyclage. Ce certificat est un relevé d'impact : il n'ouvre droit à aucune compensation d'émissions et ne peut être ni vendu ni échangé.
 Vérification : chaque certificat porte un identifiant unique vérifiable publiquement sur /verifier/[identifiant].
 Cibles ODD : 12.2, 12.5, 12.6.`,
   },
