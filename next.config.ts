@@ -15,7 +15,7 @@ const securityHeaders = [
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https://*.tile.openstreetmap.org",
       "connect-src 'self'",
-      "frame-src https://js.stripe.com https://checkout.stripe.com",
+      "frame-src 'self' https://js.stripe.com https://checkout.stripe.com",
       "font-src 'self' data:",
       "object-src 'none'",
       "base-uri 'self'",
@@ -66,7 +66,17 @@ const nextConfig: NextConfig = {
     ]);
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      // Aperçu PDF intégré (page Documents) : les fichiers signés peuvent être affichés dans un cadre de la même origine.
+      {
+        source: "/api/files/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+        ],
+      },
+    ];
   },
 };
 

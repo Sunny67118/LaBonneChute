@@ -1,7 +1,9 @@
 import { requireOrg } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { signedUrl } from "@/server/storage";
-import { Alert, Button, Card, Field, Input, PageHeader, Table } from "@/components/ui";
+import { BookOpenCheck, FileDown } from "lucide-react";
+import { Alert, Button, Card, Field, Input, PageHeader } from "@/components/ui";
+import { DocumentsBrowser } from "@/components/documents-browser";
 import { dateFr } from "@/lib/format";
 
 export const metadata = { title: "Documents" };
@@ -18,31 +20,32 @@ export default async function Page() {
   const y = new Date().getFullYear();
   return (
     <div className="flex flex-col gap-4">
-      <PageHeader title="Documents" subtitle="Générés automatiquement, horodatés et conservés. Zéro paperasse." />
+      <PageHeader eyebrow="Commun" title="Documents et registre" subtitle="Générés automatiquement, horodatés et conservés. Zéro paperasse." />
       {ctx.org.can_sell && (
         <Card>
-          <h2 className="font-bold">Registre chronologique des déchets</h2>
-          <p className="mb-3 text-sm text-muted">Obligatoire pour tout producteur de déchets ; à conserver au moins 3 ans. Rempli automatiquement à chaque vente.</p>
+          <h2 className="flex items-center gap-2 font-display font-semibold"><BookOpenCheck aria-hidden className="h-5 w-5 text-accent" /> Registre chronologique des déchets</h2>
+          <p className="mb-3 text-sm text-text-2">Obligatoire pour tout producteur de déchets ; à conserver au moins 3 ans. Rempli automatiquement à chaque vente.</p>
           <form action="/api/registre" method="get" className="flex flex-wrap items-end gap-2">
             <Field label="Du" htmlFor="f"><Input id="f" name="from" type="date" defaultValue={`${y}-01-01`} /></Field>
             <Field label="Au" htmlFor="t"><Input id="t" name="to" type="date" defaultValue={`${y}-12-31`} /></Field>
-            <Button name="format" value="pdf" variant="secondary">Export PDF</Button>
-            <Button name="format" value="csv" variant="secondary">Export CSV</Button>
+            <Button name="format" value="pdf" variant="secondary"><FileDown aria-hidden className="h-4 w-4" /> Export PDF</Button>
+            <Button name="format" value="csv" variant="secondary"><FileDown aria-hidden className="h-4 w-4" /> Export CSV</Button>
           </form>
-          <p className="mt-3 text-xs text-muted">Traçabilité Trackdéchets : facultative pour les déchets non dangereux. {process.env.TRACKDECHETS_MODE === "api" ? "Connecteur activé." : "Connecteur désactivé (voir ROADMAP)."}</p>
+          <p className="mt-3 text-xs text-text-2">Traçabilité Trackdéchets : facultative pour les déchets non dangereux. {process.env.TRACKDECHETS_MODE === "api" ? "Connecteur activé." : "Connecteur désactivé (voir ROADMAP)."}</p>
         </Card>
       )}
       <Alert>Modèles de documents à faire valider par un juriste (projet étudiant). La qualification déchet / sous-produit de chaque lot est à confirmer.</Alert>
-      <Table
-        head={["Type", "Numéro", "Transaction", "Date", "Empreinte"]}
-        rows={docs.map((d) => [
-          KIND[d.kind] ?? d.kind,
-          <a key="a" className="font-semibold underline" href={signedUrl(d.storage_path)} target="_blank" rel="noreferrer">📄 {d.number}</a>,
-          d.reference ?? "—",
-          dateFr(d.created_at, true),
-          <code key="h" className="text-xs">{d.sha256.slice(0, 12)}…</code>,
-        ])}
-        empty="Aucun document pour l'instant : ils sont créés au paiement de chaque transaction."
+      <DocumentsBrowser
+        docs={docs.map((d) => ({
+          id: d.id,
+          kind: d.kind,
+          kindLabel: KIND[d.kind] ?? d.kind,
+          number: d.number,
+          url: signedUrl(d.storage_path),
+          date: dateFr(d.created_at),
+          reference: d.reference,
+          hash: d.sha256,
+        }))}
       />
     </div>
   );
