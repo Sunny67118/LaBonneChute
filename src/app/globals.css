@@ -482,3 +482,49 @@ h3,
 .lbc-route {
   animation: route-flow 1.2s linear 6;
 }
+
+/* ——— Accueil ——— */
+@keyframes fade-out {
+  from { opacity: 0.85; }
+  to { opacity: 0; }
+}
+@keyframes word-in {
+  from { opacity: 0; transform: translateY(0.4em); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.word {
+  display: inline-block;
+  animation: word-in 600ms var(--ease-enter) both;
+}
+@keyframes drift {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  15% { opacity: 0.8; }
+  100% { transform: translate3d(var(--dx, 40px), -120px, 0); opacity: 0; }
+}
+.particle {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--accent-sell);
+  animation: drift var(--t, 9s) linear var(--d, 0s) infinite;
+}
+.hero-grid path {
+  stroke: var(--grid-line);
+  stroke-width: 1;
+  fill: none;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-line 1.6s var(--ease-standard) both;
+}
+@keyframes draw-line {
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .word, .hero-grid path { animation: fade-in 120ms ease-out both !important; stroke-dashoffset: 0; filter: none; transform: none; }
+  .particle { display: none; }
+}
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
