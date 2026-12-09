@@ -11,7 +11,7 @@ import type { Org } from "./auth";
 
 /**
  * Données de démonstration — Alsace. Entreprises 100 % FICTIVES (noms inventés, SIRET fictifs commençant par 00000).
- * Comptes : vendeur@demo / acheteur@demo / admin@demo — mot de passe : demo1234 (démo uniquement, jamais en production).
+ * Comptes : vendeur@demo / acheteur@demo / mixte@demo / admin@demo — mot de passe : demo1234 (démo uniquement, jamais en production).
  */
 
 export const DEMO_PASSWORD = "demo1234";
@@ -104,6 +104,8 @@ const ORGS: SeedOrg[] = [
   { name: "Maquettes Industrielles Illkirch (fictive)", city: "Illkirch", street: "16 rue Vauban", naf: "32.99Z", sell: false, buy: true },
   { name: "Atelier Remorques Brumath (fictif)", city: "Brumath", street: "28 rue du Général de Gaulle", naf: "29.20Z", sell: false, buy: true },
   { name: "Signalétique Saverne (fictive)", city: "Saverne", street: "12 Grand'Rue", naf: "32.99Z", sell: false, buy: true },
+  // Compte de démo mixte (index 27) : vend de l'acier, achète du bois
+  { name: "Menuiserie-Serrurerie du Ried (démo)", city: "Sélestat", street: "7 rue de l'Ill", naf: "25.12Z", sell: true, buy: true },
 ];
 
 const LOT_TEMPLATES: { material: string; form: string; grade?: string; minKg: number; maxKg: number; price?: number; packaging: string }[] = [
@@ -198,17 +200,19 @@ export async function seed(db: Db | Queryable) {
   }
   const demoSeller = orgIds[0];
   const demoBuyer = orgIds[15];
-  const users: [string, string, string][] = [
-    ["vendeur@demo", "Camille Vendeur (démo)", demoSeller],
-    ["acheteur@demo", "Alex Acheteur (démo)", demoBuyer],
+  const demoMixed = orgIds[27];
+  const users: [string, string, string, "sell" | "buy"][] = [
+    ["vendeur@demo", "Camille Vendeur (démo)", demoSeller, "sell"],
+    ["acheteur@demo", "Alex Acheteur (démo)", demoBuyer, "buy"],
+    ["mixte@demo", "Sacha Mixte (démo)", demoMixed, "sell"],
   ];
-  for (const [email, name, org] of users) {
-    const u = await q.query<{ id: string }>("insert into users(email, password_hash, full_name, consent_ai_logging) values ($1,$2,$3,true) returning id", [email, hash, name]);
+  for (const [email, name, org, mode] of users) {
+    const u = await q.query<{ id: string }>("insert into users(email, password_hash, full_name, consent_ai_logging, last_mode) values ($1,$2,$3,true,$4) returning id", [email, hash, name, mode]);
     await q.query("insert into memberships(user_id, organization_id, role) values ($1,$2,'owner')", [u[0].id, org]);
   }
   // Un compte par autre organisation (fictif, même mot de passe de démo)
   for (const [i, id] of orgIds.entries()) {
-    if (id === demoSeller || id === demoBuyer) continue;
+    if (id === demoSeller || id === demoBuyer || id === demoMixed) continue;
     const u = await q.query<{ id: string }>("insert into users(email, password_hash, full_name) values ($1,$2,$3) returning id", [`org${i}@demo`, hash, `Utilisateur ${i} (fictif)`]);
     await q.query("insert into memberships(user_id, organization_id, role) values ($1,$2,'owner')", [u[0].id, id]);
   }
@@ -217,7 +221,7 @@ export async function seed(db: Db | Queryable) {
   const buyers = ORGS.map((o, i) => ({ ...o, id: orgIds[i] })).filter((o) => o.buy);
   for (const b of buyers) {
     const [lat, lng] = CITIES[b.city];
-    const wanted = b.id === demoBuyer ? ["acier", "inox", "bois"] : [pick(["acier", "bois", "plastique", "aluminium"]), "acier"];
+    const wanted = b.id === demoBuyer ? ["acier", "inox", "bois"] : b.id === demoMixed ? ["bois"] : [pick(["acier", "bois", "plastique", "aluminium"]), "acier"];
     for (const m of new Set(wanted))
       await q.query("insert into buyer_alerts(organization_id, material, lat, lng, radius_km, frequency) values ($1,$2,$3,$4,50,$5)", [
         b.id,
@@ -272,7 +276,10 @@ export async function seed(db: Db | Queryable) {
   const txIds: { id: string; stage: string; buyer: string; seller: string }[] = [];
   for (const [i, stage] of stages.entries()) {
     const l = i < 3 ? usable[i] : usable[i + 5];
-    const buyer = i < 3 ? demoBuyer : buyers[(i * 3) % buyers.length].id === l.seller ? demoBuyer : buyers[(i * 3) % buyers.length].id;
+    // L'acheteur démo a un achat à chaque statut (payé/à retirer, livré, litige, en attente de paiement).
+    const forDemo = i < 3 || i === 4 || i === 6 || i === 7 || i === 9;
+    const other = buyers[(i * 3) % buyers.length].id;
+    const buyer = forDemo || other === l.seller ? demoBuyer : other;
     const lot = (await q.query<{ total_price_cents: string; lat: number; lng: number; estimated_weight_kg: string; seller_org_id: string }>("select * from lots where id = $1", [l.id]))[0];
     const sellerOrg = (await q.query<{ plan: string; subscription_status: string }>("select plan, subscription_status from organizations where id = $1", [l.seller]))[0];
     const buyerOrg = (await q.query<{ lat: number; lng: number }>("select lat, lng from organizations where id = $1", [buyer]))[0];
@@ -356,6 +363,80 @@ export async function seed(db: Db | Queryable) {
     await q.query("insert into messages(lot_id, thread_buyer_org_id, sender_org_id, body) values ($1,$2,$3,$4)", [firstPublished.id, demoBuyer, demoSeller, "Bonjour, oui, tous droits, jusqu'à 3 m. Chargement au chariot possible."]);
   }
 
+  // Historique sur 12 mois (ventes clôturées) : alimente les courbes des tableaux de bord et la page Impact.
+  const histTx = async (sellerId: string, buyerId: string, t: (typeof LOT_TEMPLATES)[number], monthsAgo: number, n: number) => {
+    const kg = Math.round((t.minKg + rnd() * (t.maxKg - t.minKg) * 0.6) / 10) * 10;
+    const lot = await createLot(
+      sellerId,
+      {
+        material: t.material,
+        form: t.form,
+        grade: t.grade,
+        condition: "chute_propre",
+        dimensions: t.material === "bois" ? "Longueurs 0,4 à 1,8 m" : "Longueurs 0,5 à 3 m",
+        packaging: t.packaging,
+        description: "Lot historique (démonstration).",
+        estimated_weight_kg: kg,
+        estimated_weight_min_kg: Math.round(kg * 0.9),
+        estimated_weight_max_kg: Math.round(kg * 1.1),
+        price_per_t_eur: t.price ?? 400 + Math.round(rnd() * 80),
+        legal_qualification: "a_confirmer",
+        publish: true,
+      },
+      { source: "photo", userId: admin.id },
+      q,
+    );
+    // Lot déjà vendu : on retire les alertes « nouveau lot » qu'il a déclenchées.
+    await q.query("delete from notifications where link like $1", [`%${lot.id}%`]);
+    const l = (await q.query<{ total_price_cents: string; lat: number; lng: number }>("select total_price_cents, lat, lng from lots where id = $1", [lot.id]))[0];
+    const bo = (await q.query<{ lat: number; lng: number }>("select lat, lng from organizations where id = $1", [buyerId]))[0];
+    const fees = computeFees(Number(l.total_price_cents), await getFeeRates("essentiel", q), 0);
+    const actual = Math.round(kg * (0.94 + rnd() * 0.1));
+    const days = monthsAgo * 30 + 3 + Math.floor(rnd() * 20);
+    await q.query(
+      `insert into transactions(reference, lot_id, seller_org_id, buyer_org_id, lot_price_cents, buyer_fee_cents, seller_commission_cents, seller_net_cents,
+        platform_revenue_cents, payment_fee_cents, delivery_cost_cents, buyer_total_cents, seller_plan, logistics, status, payment_mode, distance_km,
+        paid_at, received_at, released_at, auto_release_at, actual_weight_kg, created_at)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,0,$11,'essentiel','enlevement','libere','simule',$12,
+        now() - ($13 || ' days')::interval, now() - ($13 || ' days')::interval + interval '2 days', now() - ($13 || ' days')::interval + interval '2 days',
+        now() - ($13 || ' days')::interval + interval '7 days', $14, now() - ($13 || ' days')::interval)`,
+      [`TX-HIST-${String(n).padStart(3, "0")}`, lot.id, sellerId, buyerId, fees.lotPriceCents, fees.buyerFeeCents, fees.sellerCommissionCents, fees.sellerNetCents,
+        fees.platformRevenueCents, fees.paymentFeeCents, fees.buyerTotalCents, haversineKm(l.lat, l.lng, bo.lat, bo.lng), String(days), actual],
+    );
+    await q.query("update lots set status = 'cloture', actual_weight_kg = $2, published_at = now() - ($3 || ' days')::interval, created_at = now() - ($3 || ' days')::interval where id = $1", [lot.id, actual, String(days + 4)]);
+  };
+  let hn = 1;
+  const otherBuyers = buyers.filter((b) => b.id !== demoBuyer && b.id !== demoMixed).map((b) => b.id);
+  const woodSellers = sellers.filter((x) => /Menuiserie|Ébénisterie|Charpente/.test(x.name) && x.id !== demoMixed).map((x) => x.id);
+  for (let m = 11; m >= 1; m--) {
+    // Vendeur démo : une à deux ventes par mois, volume croissant
+    await histTx(demoSeller, m % 3 === 0 ? demoBuyer : otherBuyers[m % otherBuyers.length], LOT_TEMPLATES[m % 4], m, hn++);
+    if (m < 6) await histTx(demoSeller, otherBuyers[(m + 3) % otherBuyers.length], LOT_TEMPLATES[0], m, hn++);
+    // Acheteur démo : achats réguliers auprès d'autres vendeurs
+    if (m % 2 === 0) await histTx(sellers[1 + (m % (sellers.length - 2))].id, demoBuyer, LOT_TEMPLATES[[0, 4, 6][m % 3]], m, hn++);
+    // Mixte : vend de l'acier, achète du bois
+    if (m % 2 === 1) await histTx(demoMixed, otherBuyers[(m + 5) % otherBuyers.length], LOT_TEMPLATES[[0, 1, 2][m % 3]], m, hn++);
+    if (m % 3 !== 0 && woodSellers.length) await histTx(woodSellers[m % woodSellers.length], demoMixed, LOT_TEMPLATES[6 + (m % 2)], m, hn++);
+  }
+  // Lots en ligne du compte mixte (acier)
+  for (const t of [LOT_TEMPLATES[0], LOT_TEMPLATES[2]]) {
+    await createLot(
+      demoMixed,
+      { material: t.material, form: t.form, grade: t.grade, condition: "chute_propre", dimensions: "Longueurs 0,5 à 2,5 m", packaging: t.packaging,
+        description: "Chutes de serrurerie, triées par section.", estimated_weight_kg: 640, estimated_weight_min_kg: 560, estimated_weight_max_kg: 720,
+        price_per_t_eur: 430, legal_qualification: "a_confirmer", publish: true },
+      { source: "photo", userId: admin.id },
+      q,
+    );
+  }
+
+  // Favoris (acheteur démo et mixte)
+  const pub = await q.query<{ id: string; material: string; seller_org_id: string }>("select id, material, seller_org_id from lots where status = 'publie' order by created_at desc");
+  for (const l of pub.filter((x) => x.seller_org_id !== demoBuyer && x.material !== "bois").slice(0, 4))
+    await q.query("insert into favorites(organization_id, lot_id) values ($1,$2) on conflict do nothing", [demoBuyer, l.id]);
+  for (const l of pub.filter((x) => x.material === "bois" && x.seller_org_id !== demoMixed).slice(0, 3))
+    await q.query("insert into favorites(organization_id, lot_id) values ($1,$2) on conflict do nothing", [demoMixed, l.id]);
+
   // Prospects CRM
   const prospects: [string, string, string, string, string][] = [
     ["Découpe Laser Hochfelden (fictive)", "Hochfelden", "Métallerie", "visite_usine", "demo_faite"],
@@ -369,11 +450,28 @@ export async function seed(db: Db | Queryable) {
     await q.query("insert into prospects(company_name, city, sector, channel, status, notes) values ($1,$2,$3,$4,$5,'Contact fictif — données de démonstration')", p);
 
   // Notifications de bienvenue
-  await q.query("insert into notifications(organization_id, kind, title, body, link) values ($1,'welcome','Bienvenue sur La Bonne Chute','Déclarez votre première chute en une photo.','/app/vendre/declarer')", [demoSeller]);
+  const notifs: [string, string, string, string, string, "sell" | "buy" | "system", number][] = [
+    [demoSeller, "welcome", "Bienvenue sur La Bonne Chute", "Déclarez votre première chute en une photo.", "/app/vendre/declarer", "sell", 20],
+    [demoSeller, "payment.released", "Paiement libéré", "Le virement de votre dernière vente est en route.", "/app/vendre/ventes", "sell", 2],
+    [demoSeller, "subscription", "Votre relevé mensuel est disponible", "Commissions et ventes du mois dernier.", "/app/abonnement", "system", 6],
+    [demoBuyer, "matching.suggestion", "3 nouveaux lots d'acier à moins de 30 km", "Correspondent à votre alerte « Acier ».", "/app/acheter/catalogue?matiere=acier", "buy", 1],
+    [demoBuyer, "system", "Nouveau : favoris", "Gardez les lots qui vous intéressent d'un clic sur le cœur.", "/app/acheter/favoris", "system", 4],
+    [demoMixed, "lot.sold", "Votre lot d'acier a trouvé preneur", "Préparez l'enlèvement : le paiement est sécurisé.", "/app/vendre/ventes", "sell", 1],
+    [demoMixed, "matching.suggestion", "Chêne à 18 km", "Un panneau de chêne correspond à votre alerte « Bois ».", "/app/acheter/catalogue?matiere=bois", "buy", 0],
+    [demoMixed, "welcome", "Deux espaces, un seul compte", "Basculez entre Vendre et Acheter depuis l'en-tête.", "/app", "system", 30],
+  ];
+  for (const [org, kind, title, body, link, scope, days] of notifs)
+    await q.query("insert into notifications(organization_id, kind, title, body, link, scope, created_at) values ($1,$2,$3,$4,$5,$6, now() - ($7 || ' days')::interval)", [org, kind, title, body, link, scope, String(days)]);
+  // Messages du compte mixte (fil acheteur sur un lot d'acier)
+  const mixedLot = (await q.query<{ id: string }>("select id from lots where seller_org_id = $1 and status = 'publie' limit 1", [demoMixed]))[0];
+  if (mixedLot) {
+    await q.query("insert into messages(lot_id, thread_buyer_org_id, sender_org_id, body, created_at) values ($1,$2,$2,$3, now() - interval '5 hours')", [mixedLot.id, demoBuyer, "Bonjour, quelles sections pour les tubes ?"]);
+    await q.query("insert into messages(lot_id, thread_buyer_org_id, sender_org_id, body, created_at) values ($1,$2,$3,$4, now() - interval '3 hours')", [mixedLot.id, demoBuyer, demoMixed, "Du 30×30 au 60×40, épaisseur 2 mm. Je peux trier par section."]);
+  }
 
   // Certificats d'impact (vendeur démo + un vendeur abonné)
   const year = new Date().getFullYear();
-  for (const id of [demoSeller, orgIds[2]]) {
+  for (const id of [demoSeller, orgIds[2], demoMixed]) {
     const org = (await q.query<Org>("select * from organizations where id = $1", [id]))[0];
     await generateImpactCertificate(org, `${year}-01-01`, `${year}-12-31`, q);
   }
