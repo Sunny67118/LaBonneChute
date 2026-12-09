@@ -1,0 +1,277 @@
+import "server-only";
+import { z } from "zod";
+import { getDb, type Queryable } from "./db";
+import { humanRef } from "./crypto";
+import { getNumber } from "./settings";
+import { suggestPrice } from "./pricing-service";
+import { audit, notify } from "./notify";
+import { assertLotTransition, type LotStatus } from "@/lib/lot-status";
+import { lotTotalCents, type PlanCode } from "@/lib/pricing";
+import { materialLabel, weight } from "@/lib/format";
+import { log } from "./log";
+
+export const LotInputSchema = z.object({
+  title: z.string().trim().max(140).optional(),
+  material: z.enum(["acier", "aluminium", "inox", "cuivre_laiton", "bois", "plastique", "autre"]),
+  form: z.string().trim().max(60).optional().nullable(),
+  grade: z.string().trim().max(80).optional().nullable(),
+  condition: z.enum(["neuf_non_utilise", "chute_propre", "legerement_oxyde", "souille"]).default("chute_propre"),
+  dimensions: z.string().trim().max(200).optional().nullable(),
+  packaging: z.string().trim().max(200).optional().nullable(),
+  description: z.string().trim().max(2000).optional().nullable(),
+  estimated_weight_kg: z.coerce.number().positive("Le poids doit être positif").max(1_000_000),
+  estimated_weight_min_kg: z.coerce.number().nonnegative().optional().nullable(),
+  estimated_weight_max_kg: z.coerce.number().nonnegative().optional().nullable(),
+  price_per_t_eur: z.coerce.number().nonnegative().optional().nullable(),
+  legal_qualification: z.enum(["a_confirmer", "dechet", "sous_produit"]).default("a_confirmer"),
+  pickup_address: z.string().trim().max(300).optional().nullable(),
+  external_ref: z.string().trim().max(120).optional().nullable(),
+  publish: z.boolean().default(true),
+});
+export type LotInput = z.infer<typeof LotInputSchema>;
+
+export interface LotRow {
+  id: string;
+  reference: string;
+  seller_org_id: string;
+  title: string;
+  material: string;
+  form: string | null;
+  grade: string | null;
+  condition: string;
+  dimensions: string | null;
+  packaging: string | null;
+  description: string | null;
+  estimated_weight_kg: string;
+  estimated_weight_min_kg: string | null;
+  estimated_weight_max_kg: string | null;
+  actual_weight_kg: string | null;
+  price_per_t_cents: string;
+  suggested_price_per_t_cents: string | null;
+  coefficient: string | null;
+  total_price_cents: string;
+  pickup_address: string | null;
+  pickup_city: string | null;
+  lat: number | null;
+  lng: number | null;
+  status: LotStatus;
+  legal_qualification: string;
+  source: string;
+  ai_prediction: unknown;
+  ai_confidence: string | null;
+  published_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+}
+
+interface SellerOrg {
+  id: string;
+  plan: PlanCode;
+  subscription_status: string;
+  address: string | null;
+  city: string | null;
+  lat: number | null;
+  lng: number | null;
+}
+
+export async function createLot(
+  sellerOrgId: string,
+  raw: unknown,
+  opts: { source: "photo" | "excel" | "api" | "manuel"; aiPrediction?: unknown; aiConfidence?: number; importBatchId?: string; userId?: string; photoPaths?: string[] },
+  q?: Queryable,
+) {
+  const input = LotInputSchema.parse(raw);
+  const db = q ?? (await getDb());
+  const org = await db.one<SellerOrg>("select id, plan, subscription_status, address, city, lat, lng from organizations where id = $1", [sellerOrgId]);
+  if (!org) throw new Error("Organisation introuvable");
+  const sugg = await suggestPrice(
+    {
+      material: input.material,
+      form: input.form,
+      weightKg: input.estimated_weight_kg,
+      sellerPlan: org.plan,
+      subscriptionStatus: org.subscription_status,
+      pricePerTonneCents: input.price_per_t_eur != null ? Math.round(input.price_per_t_eur * 100) : null,
+    },
+    db,
+  );
+  const pricePerT = sugg.pricePerTonneCents ?? 0;
+  if (input.publish && pricePerT <= 0) throw new Error("Indiquez un prix à la tonne (aucun prix de référence pour cette matière).");
+  const title =
+    input.title ||
+    `${materialLabel(input.material)}${input.form ? ` — ${input.form}` : ""}${input.grade ? ` ${input.grade}` : ""} (${weight(input.estimated_weight_kg)})`;
+  const ref = humanRef("LOT");
+  const lot = await db.one<LotRow>(
+    `insert into lots(reference, seller_org_id, title, material, form, grade, condition, dimensions, packaging, description,
+      estimated_weight_kg, estimated_weight_min_kg, estimated_weight_max_kg, price_per_t_cents, suggested_price_per_t_cents, coefficient,
+      total_price_cents, pickup_address, pickup_city, lat, lng, status, legal_qualification, source, ai_prediction, ai_confidence,
+      import_batch_id, external_ref)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'brouillon',$22,$23,$24,$25,$26,$27)
+     returning *`,
+    [
+      ref,
+      sellerOrgId,
+      title,
+      input.material,
+      input.form ?? null,
+      input.grade ?? null,
+      input.condition,
+      input.dimensions ?? null,
+      input.packaging ?? null,
+      input.description ?? null,
+      input.estimated_weight_kg,
+      input.estimated_weight_min_kg ?? null,
+      input.estimated_weight_max_kg ?? null,
+      pricePerT,
+      sugg.suggestedPerTonneCents,
+      sugg.suggestedPerTonneCents && sugg.coefficientBase ? Math.round((pricePerT / sugg.coefficientBase) * 1000) / 1000 : null,
+      lotTotalCents(input.estimated_weight_kg, pricePerT),
+      input.pickup_address || org.address,
+      org.city,
+      org.lat,
+      org.lng,
+      input.legal_qualification,
+      opts.source,
+      opts.aiPrediction ? JSON.stringify(opts.aiPrediction) : null,
+      opts.aiConfidence ?? null,
+      opts.importBatchId ?? null,
+      input.external_ref ?? null,
+    ],
+  );
+  if (!lot) throw new Error("Création du lot impossible");
+  for (const [i, p] of (opts.photoPaths ?? []).entries()) {
+    await db.query("insert into lot_photos(lot_id, storage_path, position) values ($1,$2,$3)", [lot.id, p, i]);
+  }
+  await audit("lot.create", { userId: opts.userId, orgId: sellerOrgId, targetType: "lot", targetId: lot.id, details: { source: opts.source }, q: db });
+  if (input.publish) return publishLot(lot.id, db);
+  return lot;
+}
+
+export async function setLotStatus(lotId: string, to: LotStatus, q?: Queryable) {
+  const db = q ?? (await getDb());
+  const lot = await db.one<LotRow>("select * from lots where id = $1 for update", [lotId]);
+  if (!lot) throw new Error("Lot introuvable");
+  assertLotTransition(lot.status, to);
+  return (await db.one<LotRow>("update lots set status = $2, updated_at = now() where id = $1 returning *", [lotId, to]))!;
+}
+
+export async function publishLot(lotId: string, q?: Queryable) {
+  const db = q ?? (await getDb());
+  const lot = await db.one<LotRow>("select * from lots where id = $1", [lotId]);
+  if (!lot) throw new Error("Lot introuvable");
+  if (lot.lat == null || lot.lng == null) throw new Error("Adresse d'enlèvement non géolocalisée : complétez l'adresse de l'organisation.");
+  assertLotTransition(lot.status, "publie");
+  const days = await getNumber("lot_expiry_days", db);
+  const updated = (await db.one<LotRow>(
+    `update lots set status = 'publie', published_at = coalesce(published_at, now()), expires_at = now() + ($2 || ' days')::interval,
+     reminder_sent_at = null, updated_at = now() where id = $1 returning *`,
+    [lotId, String(days)],
+  ))!;
+  await alertBuyers(updated, db).catch((e) => log.error("matching.alert_failed", { lotId, error: String(e) }));
+  return updated;
+}
+
+export interface EligibleBuyer {
+  alert_id: string;
+  organization_id: string;
+  name: string;
+  distance_km: number;
+  frequency: "immediate" | "daily";
+  purchases: number;
+  score: number;
+}
+
+/**
+ * Acheteurs éligibles pour un lot : alertes actives sur la matière, dans leur rayon (distance ≤ rayon),
+ * fourchettes quantité / prix respectées. Tri par pertinence : proximité, forme recherchée, historique d'achat.
+ */
+export async function findEligibleBuyers(lot: Pick<LotRow, "id" | "seller_org_id" | "material" | "form" | "lat" | "lng" | "estimated_weight_kg" | "price_per_t_cents">, q?: Queryable) {
+  const db = q ?? (await getDb());
+  if (lot.lat == null || lot.lng == null) return [];
+  const rows = await db.query<Omit<EligibleBuyer, "score"> & { form_match: boolean }>(
+    `select a.id as alert_id, o.id as organization_id, o.name, a.frequency,
+            distance_km(a.lat, a.lng, $1, $2) as distance_km,
+            (a.form is not null and a.form = $7) as form_match,
+            (select count(*)::int from transactions t where t.buyer_org_id = o.id and t.status not in ('annule')) as purchases
+     from buyer_alerts a join organizations o on o.id = a.organization_id
+     where a.active and o.can_buy and o.status = 'active' and o.id <> $3 and a.material = $4
+       and distance_km(a.lat, a.lng, $1, $2) <= a.radius_km
+       and (a.min_kg is null or $5 >= a.min_kg) and (a.max_kg is null or $5 <= a.max_kg)
+       and (a.max_price_per_t_cents is null or $6 <= a.max_price_per_t_cents)
+       and (a.form is null or a.form = $7)`,
+    [lot.lat, lot.lng, lot.seller_org_id, lot.material, Number(lot.estimated_weight_kg), Number(lot.price_per_t_cents), lot.form],
+  );
+  // Une organisation peut avoir plusieurs alertes : on garde la plus proche.
+  const best = new Map<string, EligibleBuyer>();
+  for (const r of rows) {
+    const score = Math.round((100 - Math.min(100, r.distance_km * 2) + (r.form_match ? 15 : 0) + Math.min(20, r.purchases * 4)) * 10) / 10;
+    const cur = best.get(r.organization_id);
+    if (!cur || r.distance_km < cur.distance_km) best.set(r.organization_id, { ...r, distance_km: Number(r.distance_km), score });
+  }
+  return [...best.values()].sort((a, b) => b.score - a.score);
+}
+
+async function alertBuyers(lot: LotRow, db: Queryable) {
+  const buyers = await findEligibleBuyers(lot, db);
+  for (const b of buyers) {
+    if (b.frequency !== "immediate") continue;
+    await notify(
+      b.organization_id,
+      {
+        kind: "alert.match",
+        title: `Nouveau lot à ${Math.round(b.distance_km)} km : ${lot.title}`,
+        body: `${materialLabel(lot.material)} — ${weight(lot.estimated_weight_kg)} — ${(Number(lot.price_per_t_cents) / 100).toFixed(0)} €/t`,
+        link: `/catalogue/${lot.id}`,
+        email: true,
+      },
+      db,
+    );
+  }
+  return buyers.length;
+}
+
+export interface CatalogFilters {
+  material?: string;
+  form?: string;
+  condition?: string;
+  minKg?: number;
+  maxKg?: number;
+  maxPricePerT?: number;
+  maxDistanceKm?: number;
+  q?: string;
+}
+
+/** Catalogue public des lots publiés, avec distance depuis le point de l'acheteur. Coordonnées floutées. */
+export async function searchCatalog(origin: { lat: number; lng: number } | null, f: CatalogFilters, excludeOrgId?: string) {
+  const db = await getDb();
+  const params: unknown[] = [origin?.lat ?? null, origin?.lng ?? null];
+  const where = ["l.status = 'publie'"];
+  const add = (sql: string, v: unknown) => {
+    params.push(v);
+    where.push(sql.replace("?", `$${params.length}`));
+  };
+  if (f.material) add("l.material = ?", f.material);
+  if (f.form) add("l.form = ?", f.form);
+  if (f.condition) add("l.condition = ?", f.condition);
+  if (f.minKg) add("l.estimated_weight_kg >= ?", f.minKg);
+  if (f.maxKg) add("l.estimated_weight_kg <= ?", f.maxKg);
+  if (f.maxPricePerT) add("l.price_per_t_cents <= ?", Math.round(f.maxPricePerT * 100));
+  if (f.q) {
+    params.push(`%${f.q}%`);
+    where.push(`(l.title ilike $${params.length} or coalesce(l.description, '') ilike $${params.length})`);
+  }
+  if (excludeOrgId) add("l.seller_org_id <> ?", excludeOrgId);
+  if (origin && f.maxDistanceKm) add("distance_km($1, $2, l.lat, l.lng) <= ?", f.maxDistanceKm);
+  return db.query<LotRow & { distance_km: number | null; seller_name: string; seller_verified: boolean; rating: number | null; photo: string | null }>(
+    `select l.*, round(l.lat::numeric, 2)::float as lat, round(l.lng::numeric, 2)::float as lng,
+            case when $1::float is null then null else distance_km($1, $2, l.lat, l.lng) end as distance_km,
+            o.name as seller_name, (o.verification_status = 'verified') as seller_verified,
+            (select avg(score)::float from ratings r where r.rated_org_id = o.id) as rating,
+            (select storage_path from lot_photos p where p.lot_id = l.id order by position limit 1) as photo
+     from lots l join organizations o on o.id = l.seller_org_id
+     where ${where.join(" and ")}
+     order by ${origin ? "distance_km asc nulls last," : ""} l.published_at desc
+     limit 200`,
+    params,
+  );
+}

@@ -1,0 +1,80 @@
+/** Modèles de textes juridiques — À FAIRE VALIDER PAR UN JURISTE. Modifiables dans l'admin. */
+export const LEGAL_BANNER = "Modèle à valider par un juriste — projet étudiant, ne constitue pas un conseil juridique.";
+
+export const LEGAL_TEXTS: { slug: string; title: string; body: string }[] = [
+  {
+    slug: "cgu",
+    title: "Conditions générales d'utilisation et de vente (place de marché)",
+    body: `1. Objet
+La Bonne Chute est une place de marché B2B qui met en relation des entreprises vendant des chutes de production et des entreprises acheteuses situées à proximité. La Bonne Chute agit comme tiers de confiance numérique : elle gère l'annonce, la suggestion de prix, le paiement sécurisé (via un prestataire de paiement agréé), les documents et la preuve d'impact. Elle ne stocke, ne détient, ne transporte et n'achète jamais la matière.
+
+2. Inscription
+L'inscription et le dépôt d'annonces sont gratuits. Chaque organisation fournit un SIRET valide ; La Bonne Chute peut vérifier l'identité et l'activité via les bases publiques et suspendre un compte en cas d'anomalie.
+
+3. Prix et frais
+Le vendeur fixe son prix (une suggestion entre 40 et 60 % du prix du neuf lui est proposée). L'acheteur paie le prix affiché majoré de frais de service (6 % par défaut). Le vendeur en formule Essentiel supporte une commission (6 % par défaut) ; les formules Volume et Connecté n'ont pas de commission vendeur. Les tarifs en vigueur sont affichés dans l'application.
+
+4. Paiement sécurisé
+Le paiement est encaissé par le prestataire de paiement (Stripe Connect) pour le compte du vendeur et conservé jusqu'à la confirmation de réception par l'acheteur, ou jusqu'à libération automatique après le délai affiché en l'absence de litige. La pesée à la réception fait foi.
+
+5. Interdiction de contournement
+Les coordonnées complètes des parties ne sont communiquées qu'après paiement. Il est interdit d'utiliser la plateforme pour contacter une contrepartie puis conclure la transaction en dehors de celle-ci. Le paiement sécurisé, les documents et le certificat d'impact n'existent que pour les transactions réalisées sur la plateforme.
+
+6. Qualité et litiges
+Le vendeur décrit honnêtement la matière (photos obligatoires, fiche descriptive standard). En cas de non-conformité, l'acheteur ouvre un litige avec photos avant la libération des fonds ; La Bonne Chute arbitre (remboursement total, partiel ou libération).
+
+7. Confidentialité des données d'usine
+Les volumes de chutes révèlent des informations sur la production. La Bonne Chute ne publie jamais de données nominatives agrégées et n'utilise les données transmises (y compris via API/ERP) que pour fournir le service.
+
+8. Reconnaissance photo
+Les photos peuvent être analysées par un service d'intelligence artificielle pour pré-remplir l'annonce. Avec votre accord, les prédictions et corrections sont conservées pour améliorer le service.
+
+9. Qualification juridique
+La qualification « déchet » ou « sous-produit » d'une chute relève de la responsabilité du producteur et doit être confirmée par un juriste. Le bordereau de suivi Trackdéchets est facultatif pour les déchets non dangereux ; la tenue du registre chronologique est, elle, obligatoire pour le producteur.`,
+  },
+  {
+    slug: "confidentialite",
+    title: "Politique de confidentialité (RGPD)",
+    body: `Responsable de traitement : La Bonne Chute (projet étudiant — coordonnées à compléter).
+Données traitées : identité et coordonnées professionnelles des utilisateurs, données d'organisation (SIRET, adresse), annonces, photos, transactions, messages.
+Finalités : fourniture du service de place de marché, paiement sécurisé, génération des documents, sécurité, amélioration du service (prédictions IA, uniquement avec consentement).
+Bases légales : exécution du contrat, obligations légales (facturation, registre), intérêt légitime (sécurité), consentement (amélioration IA).
+Durées : compte actif + 3 ans ; documents comptables 10 ans ; registre des déchets au moins 3 ans.
+Destinataires : prestataires techniques (hébergement UE privilégié, paiement Stripe, e-mail, IA) liés par contrat (DPA).
+Vos droits : accès, rectification, effacement, portabilité, opposition. Export et suppression disponibles dans Paramètres → Mes données. Réclamation possible auprès de la CNIL.`,
+  },
+  {
+    slug: "mentions-legales",
+    title: "Mentions légales",
+    body: `Éditeur : La Bonne Chute — projet étudiant (Icam, module INNO-ECO). Responsables de publication : les fondateurs (à compléter).
+Hébergement : Vercel Inc. (application) et Supabase (base de données, région UE) — à confirmer lors du déploiement.
+Site vitrine : https://labonnechute.vercel.app/
+Tarifs indicatifs, susceptibles d'évoluer après validation auprès des usines.`,
+  },
+  {
+    slug: "methodologie",
+    title: "Méthodologie du certificat d'impact (ODD 12)",
+    body: `Indicateurs : matière détournée de la benne (t), matière vierge économisée (t réutilisées, par matière), émissions évitées (kg CO2e), distance moyenne vendeur-acheteur (km), revenus rendus aux PME (€).
+Formule : CO2 évité = tonnes réutilisées × facteur d'émission de la matière neuve − émissions du transport (tonnes × km × facteur transport).
+Sources : facteurs d'émission issus de la Base Empreinte de l'ADEME, saisis, datés et validés par l'équipe dans l'application. Tant qu'un facteur n'est pas renseigné, aucun chiffre CO2 n'est affiché (« CO2 non calculé »).
+Limites : le gain n'est réel que si l'acheteur aurait sinon acheté de la matière neuve. Pour les métaux, une partie de la matière aurait été recyclée : le gain réel se mesure par rapport au recyclage. Ce certificat n'est ni un crédit carbone ni une compensation et ne peut pas être échangé.
+Vérification : chaque certificat porte un identifiant unique vérifiable publiquement sur /verifier/[identifiant].
+Cibles ODD : 12.2, 12.5, 12.6.`,
+  },
+  {
+    slug: "dpa",
+    title: "Accord de traitement des données (DPA) — modèle",
+    body: `Le présent modèle encadre les traitements réalisés par La Bonne Chute pour le compte des organisations clientes, notamment les données transmises via API ou connecteur ERP/MES : objet, durée, nature et finalité, catégories de données, obligations du sous-traitant (confidentialité, sécurité, sous-traitants ultérieurs listés, assistance, notification des violations sous 72 h, suppression ou restitution en fin de contrat, audits).`,
+  },
+  {
+    slug: "registre-traitements",
+    title: "Registre des traitements (modèle)",
+    body: `1. Gestion des comptes et organisations — base : contrat — durée : compte actif + 3 ans.
+2. Annonces et photos — base : contrat — durée : 3 ans après clôture.
+3. Paiements et facturation — base : obligation légale — durée : 10 ans.
+4. Registre des déchets — base : obligation légale du producteur — durée : au moins 3 ans.
+5. Messagerie et litiges — base : contrat / intérêt légitime — durée : 3 ans.
+6. Amélioration de la reconnaissance photo — base : consentement — durée : 2 ans.
+7. Prospection B2B (CRM) — base : intérêt légitime — durée : 3 ans après le dernier contact.`,
+  },
+];
