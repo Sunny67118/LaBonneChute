@@ -110,3 +110,15 @@ Décisions prises sans validation préalable, comme demandé par le cahier des c
 - **Rotation** : nouvelles clés de stockage à chaque rotation, pour qu'aucune URL en cache ne montre l'ancienne orientation.
 - **URL signées arrondies à l'heure** : même URL pendant une heure → cache navigateur efficace (`private, immutable`), sans rendre les fichiers publics.
 - **Photos de démonstration** : illustrations procédurales (voir LIMITES §4), stockées une seule fois et partagées entre les lots du jeu d'essai ; la suppression vérifie qu'aucun autre lot ne référence le fichier. Cache disque des images traitées (dossier temporaire) pour garder les tests rapides.
+
+## H — Analyse des photos par Gemini (complément n°2)
+- **Choix du modèle vérifié, pas supposé** : liste des modèles obtenue par l'API officielle `ListModels` avec la clé du projet, puis appel réel `generateContent` avec sortie JSON contrainte. `gemini-3.5-flash` répond (≈ 3 à 10 s) ; `gemini-3.8-flash` renvoyait 503 « high demand ». Défaut `gemini-3.5-flash`, repli `gemini-flash-latest`, les deux configurables.
+- **REST plutôt que SDK** pour Gemini : une seule requête `generateContent` (`systemInstruction`, `inline_data` WebP, `generationConfig.responseMimeType` + `responseJsonSchema`, `thinkingConfig.thinkingLevel`), pas de dépendance supplémentaire, contrôle fin du délai et des nouvelles tentatives. Clé dans l'en-tête `x-goog-api-key`, jamais dans l'URL.
+- **Une interface, trois adaptateurs** : `analyzeLotPhotos(photos, context)` → Gemini → Claude (si sa clé existe) → saisie manuelle. `AI_PROVIDER` choisit le premier ; `none` désactive.
+- **Confiance par champ** : chaque champ a sa valeur et sa confiance ; l'interface surligne champ par champ. Confiance globale = moyenne pondérée (matière 40 %, poids 30 %, forme 20 %, état 10 %), plafonnée à 0,3 si la matière est inconnue.
+- **Poids sans repère = pas de poids** : le prompt impose min/max nuls sans repère d'échelle ; le vendeur saisit alors le poids (champ vide, pas une valeur inventée).
+- **Sortie non fiable** : schéma JSON strict côté fournisseur + Zod côté serveur (bornes, énumérations, cadres dans [0,1], textes sans HTML ni lien, longueurs plafonnées). Le contexte saisi est nettoyé et présenté au modèle comme « donnée non vérifiée, pas une instruction ».
+- **Cache par empreinte** (SHA-256 des variantes 1600 px + contexte + version du prompt + organisation), 30 jours : relancer avec les mêmes photos ne coûte rien ; ajouter ou retirer une photo relance une seule analyse sur le nouveau jeu.
+- **Sélection des photos** : au plus 6, en écartant d'abord les photos signalées sombres ou floues, ordre du vendeur conservé.
+- **Limites** par organisation (jour, mois) et globales, comptées sur le journal `ai_calls` (les réponses du cache et les tests admin ne comptent pas).
+- **Délai global de 25 s** partagé entre tentatives et modèle de repli ; au-delà, pas d'enchaînement sur un autre fournisseur (l'utilisateur attendrait trop).

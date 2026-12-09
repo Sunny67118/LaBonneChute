@@ -12,10 +12,19 @@ interface Prediction {
   nuance_ou_essence: string | null;
   forme: string;
   etat: string;
-  poids_estime_kg: { valeur: number; min: number; max: number };
+  poids_estime_kg: { valeur: number | null; min: number | null; max: number | null };
   dimensions_estimees: string | null;
   confiance: number;
   avertissements: string[];
+  details?: {
+    champs: Record<string, number>;
+    quantite: string | null;
+    conditionnement: string | null;
+    methode_poids: string;
+    reperes: string[];
+    questions: string[];
+    zones: { photo: number; x: number; y: number; w: number; h: number; label: string }[];
+  };
 }
 interface Suggestion {
   suggestedPerTonneCents: number | null;
@@ -34,6 +43,9 @@ interface Meta {
   threshold: number;
   predictionId: string | null;
   photos: PhotoView[];
+  notice?: string | null;
+  analysedIds?: string[];
+  key?: string;
 }
 interface Draft {
   savedAt: number;
@@ -152,16 +164,33 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
     setDraftDismissed(true);
   }
 
+  const photoKey = `${photos.map((p) => p.id).join(",")}|${context.trim()}`;
+  const [abort, setAbort] = useState<AbortController | null>(null);
+
+  /** Abandon de l'attente : on passe en saisie manuelle sans perdre les photos. */
+  function goManual() {
+    abort?.abort();
+    setPred(null);
+    setMeta({ provider: "manuel", threshold: 0.6, predictionId: null, photos, notice: "Saisie manuelle : complétez les champs.", key: photoKey });
+    setAnalysing(false);
+    setStep(1);
+  }
+
   async function analyse() {
+    // Même jeu de photos et même précision qu'à la dernière analyse : rien à refaire.
+    if (meta?.key === photoKey) return setStep(1);
     setError(null);
     setAnalysing(true);
     setStep(1);
     const started = Date.now();
+    const ctrl = new AbortController();
+    setAbort(ctrl);
     try {
       const r = await fetch("/api/ai/recognize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ photoIds: photos.map((p) => p.id), context }),
+        signal: ctrl.signal,
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error ?? "Erreur");
@@ -170,18 +199,23 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
       if (wait > 0) await new Promise((res) => setTimeout(res, wait));
       const p: Prediction = d.prediction;
       setPred(p);
-      setMeta({ provider: d.provider, threshold: d.threshold, predictionId: d.predictionId, photos });
-      setMaterial(p.matiere);
-      setForm(p.forme);
-      setGrade(p.nuance_ou_essence ?? "");
-      setCondition(p.etat);
-      setWeight(Math.round(p.poids_estime_kg.valeur));
-      setDimensions(p.dimensions_estimees ?? "");
+      setMeta({ provider: d.provider, threshold: d.threshold, predictionId: d.predictionId, photos, notice: d.notice, analysedIds: d.analysedPhotoIds, key: photoKey });
+      if (d.provider !== "manuel") {
+        setMaterial(p.matiere);
+        if (p.forme) setForm(p.forme);
+        setGrade(p.nuance_ou_essence ?? "");
+        setCondition(p.etat);
+        setWeight(p.poids_estime_kg.valeur != null ? Math.round(p.poids_estime_kg.valeur) : 0);
+        setDimensions(p.dimensions_estimees ?? "");
+        if (p.details?.conditionnement) setPackaging(p.details.conditionnement);
+      }
       setPrice("");
     } catch (e) {
+      if (ctrl.signal.aborted) return;
       setError(e instanceof Error ? e.message : "Erreur");
       setStep(0);
     } finally {
+      setAbort(null);
       setAnalysing(false);
     }
   }
@@ -203,7 +237,11 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
   const threshold = meta?.threshold ?? 0.6;
   const confidence = pred?.confiance ?? 0;
   const lowConfidence = !pred || confidence < threshold || pred.matiere === "autre";
-  const aiOn = meta?.provider === "claude";
+  const aiOn = !!meta && meta.provider !== "manuel" && !!pred;
+  const champs = pred?.details?.champs;
+  /** Champ à vérifier : confiance du champ sous le seuil (ou confiance globale faible si l'analyse n'en donne pas). */
+  const lowField = (k: string) => (champs && k in champs ? champs[k] < threshold : lowConfidence);
+  const providerLabel = meta?.provider === "gemini" ? "Gemini" : meta?.provider === "claude" ? "Claude" : "";
   const c = sugg?.comparison;
   const newMid = sugg?.coefficientBase ?? null; // centimes / t
   const effectivePrice = price === "" ? (sugg?.suggestedPerTonneCents ?? 0) / 100 : Number(price);
@@ -255,15 +293,19 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
             <Input id="ctx" value={context} onChange={(e) => setContext(e.target.value)} />
           </Field>
           <Button type="button" onClick={analyse} disabled={photos.length === 0 || analysing}>
-            <ScanLine aria-hidden className="h-4 w-4" /> Analyser mes photos
+            <ScanLine aria-hidden className="h-4 w-4" /> {meta && meta.key !== photoKey ? "Relancer l'analyse" : meta ? "Continuer" : "Analyser mes photos"}
           </Button>
+          <p className="text-xs text-text-3">
+            Les photos (sans métadonnées ni position GPS) et votre précision sont envoyées à un prestataire d&apos;analyse (Google Gemini) pour pré-remplir
+            l&apos;annonce ; jamais votre nom, SIRET ou adresse. <a className="underline" href="/legal/confidentialite">En savoir plus</a>
+          </p>
         </Card>
       </section>
 
       {/* Étape 2 — Vérification IA */}
       <section hidden={step !== 1} aria-labelledby="st-ia" aria-busy={analysing}>
         {analysing ? (
-          <ScanPreview src={photos[0]?.url} />
+          <ScanPreview src={photos[0]?.url} onManual={goManual} />
         ) : (
           meta && (
             <Card className="flex flex-col gap-4">
@@ -271,59 +313,78 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
                 <h2 id="st-ia" className="font-display text-lg font-bold">Vérifiez la proposition</h2>
                 {aiOn ? (
                   <Badge tone={lowConfidence ? "warning" : "green"}>
-                    <Sparkles aria-hidden className="h-3.5 w-3.5" /> Reconnaissance IA
+                    <Sparkles aria-hidden className="h-3.5 w-3.5" /> Analyse IA {providerLabel}
                   </Badge>
                 ) : (
-                  <Badge tone="warning">Mode dégradé : pas d&apos;IA configurée</Badge>
+                  <Badge tone="warning">Saisie manuelle</Badge>
                 )}
               </div>
+              {meta.notice && <Alert tone="info">{meta.notice}</Alert>}
               {aiOn && <ConfidenceMeter value={confidence} threshold={threshold} />}
               {lowConfidence && (
                 <Alert>Confiance faible ou matière non reconnue : les champs surlignés sont à vérifier. Vous gardez la main sur chaque champ.</Alert>
               )}
-              {pred?.avertissements.map((w) => <Alert key={w}>{w}</Alert>)}
-              <div className="flex gap-2 overflow-x-auto">
-                {photos.map((p, i) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img key={p.id} src={p.url} alt={`Photo ${i + 1}`} className="h-20 w-20 rounded-lg border border-line object-cover" />
-                ))}
-              </div>
+              {aiOn && pred?.avertissements.map((w) => <Alert key={w}>{w}</Alert>)}
+              {aiOn && pred?.details && pred.details.zones.length > 0 ? (
+                <ZonesPreview photos={photos.filter((p) => !meta.analysedIds || meta.analysedIds.includes(p.id))} zones={pred.details.zones} />
+              ) : (
+                <div className="flex gap-2 overflow-x-auto">
+                  {photos.map((p, i) => (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img key={p.id} src={p.url} alt={`Photo ${i + 1}`} className="h-20 w-20 rounded-lg border border-line object-cover" />
+                  ))}
+                </div>
+              )}
+              {aiOn && pred?.details && pred.details.questions.length > 0 && (
+                <div className="rounded-lg border border-line bg-bg-1 p-3 text-sm">
+                  <p className="mb-1 font-semibold">Pour préciser l&apos;annonce</p>
+                  <ul className="list-disc space-y-0.5 pl-5 text-text-2">
+                    {pred.details.questions.map((q) => <li key={q}>{q}</li>)}
+                  </ul>
+                </div>
+              )}
               <div className="grid gap-4 sm:grid-cols-2">
-                <AiField ai={aiOn} low={lowConfidence} index={0}>
+                <AiField ai={aiOn} low={lowField("matiere")} index={0}>
                   <Field label="Matière" htmlFor="material">
                     <Select id="material" name="material" value={material} onChange={(e) => setMaterial(e.target.value)}>
                       {MATERIALS.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
                     </Select>
                   </Field>
                 </AiField>
-                <AiField ai={aiOn} low={lowConfidence} index={1}>
+                <AiField ai={aiOn && !!pred?.forme} low={lowField("forme")} index={1}>
                   <Field label="Forme" htmlFor="form">
                     <Input id="form" name="form" list="forms" value={form} onChange={(e) => setForm(e.target.value)} />
                     <datalist id="forms">{FORMS.map((f) => <option key={f} value={f} />)}</datalist>
                   </Field>
                 </AiField>
-                <AiField ai={aiOn && !!pred?.nuance_ou_essence} low={lowConfidence} index={2}>
+                <AiField ai={aiOn && !!pred?.nuance_ou_essence} low={lowField("nuance_ou_essence")} index={2}>
                   <Field label="Nuance / essence" htmlFor="grade" hint="Ex. S235, 304L, chêne, PEHD">
                     <Input id="grade" name="grade" value={grade} onChange={(e) => setGrade(e.target.value)} />
                   </Field>
                 </AiField>
-                <AiField ai={aiOn} low={false} index={3}>
+                <AiField ai={aiOn} low={lowField("etat")} index={3}>
                   <Field label="État" htmlFor="condition">
                     <Select id="condition" name="condition" value={condition} onChange={(e) => setCondition(e.target.value)}>
                       {CONDITIONS.map((m) => <option key={m.code} value={m.code}>{m.label}</option>)}
                     </Select>
                   </Field>
                 </AiField>
-                <AiField ai={aiOn} low={lowConfidence} index={4}>
+                <AiField ai={aiOn && pred?.poids_estime_kg.valeur != null} low={lowField("poids")} index={4}>
                   <Field
                     label="Poids estimé (kg)"
                     htmlFor="w"
-                    hint={pred && aiOn ? `Fourchette IA : ${pred.poids_estime_kg.min} – ${pred.poids_estime_kg.max} kg. La pesée fera foi.` : "La pesée à la réception fera foi."}
+                    hint={
+                      pred && aiOn && pred.poids_estime_kg.min != null
+                        ? `Fourchette IA : ${pred.poids_estime_kg.min.toLocaleString("fr-FR")} – ${(pred.poids_estime_kg.max ?? pred.poids_estime_kg.min).toLocaleString("fr-FR")} kg${pred.details?.reperes.length ? ` (repères : ${pred.details.reperes.join(", ")})` : ""}. La pesée fera foi.`
+                        : pred && aiOn
+                          ? "Pas de repère d'échelle sur les photos : indiquez le poids. La pesée fera foi."
+                          : "La pesée à la réception fera foi."
+                    }
                   >
-                    <Input id="w" name="estimated_weight_kg" type="number" min={1} required value={weight} onChange={(e) => setWeight(Number(e.target.value))} />
+                    <Input id="w" name="estimated_weight_kg" type="number" min={1} required value={weight || ""} onChange={(e) => setWeight(Number(e.target.value))} />
                   </Field>
                 </AiField>
-                <AiField ai={aiOn && !!pred?.dimensions_estimees} low={false} index={5}>
+                <AiField ai={aiOn && !!pred?.dimensions_estimees} low={lowField("dimensions_estimees")} index={5}>
                   <Field label="Dimensions" htmlFor="dim">
                     <Input id="dim" name="dimensions" value={dimensions} onChange={(e) => setDimensions(e.target.value)} />
                   </Field>
@@ -524,7 +585,7 @@ function ConfidenceMeter({ value, threshold }: { value: number; threshold: numbe
 }
 
 /** Photo en cours d'analyse : faisceau de balayage + cadres de détection. */
-function ScanPreview({ src }: { src?: string }) {
+function ScanPreview({ src, onManual }: { src?: string; onManual: () => void }) {
   const boxes = SCAN_BOXES;
   return (
     <Card className="flex flex-col items-center gap-4">
@@ -546,8 +607,33 @@ function ScanPreview({ src }: { src?: string }) {
         ))}
       </div>
       <p className="flex items-center gap-2 text-sm text-text-2" role="status">
-        <ScanLine aria-hidden className="h-4 w-4 text-accent" /> Analyse en cours… matière, forme et poids
+        <ScanLine aria-hidden className="h-4 w-4 text-accent" /> Analyse en cours… matière, forme et poids (jusqu&apos;à 25 s)
       </p>
+      <Button type="button" variant="ghost" onClick={onManual}>Remplir à la main sans attendre</Button>
     </Card>
+  );
+}
+
+/** Zones détectées par l'analyse : cadres normalisés dessinés sur chaque photo analysée. */
+function ZonesPreview({ photos, zones }: { photos: PhotoView[]; zones: NonNullable<Prediction["details"]>["zones"] }) {
+  return (
+    <div className="flex gap-2 overflow-x-auto" aria-label="Zones reconnues sur les photos">
+      {photos.map((p, i) => (
+        <figure key={p.id} className="relative h-28 w-36 shrink-0 overflow-hidden rounded-lg border border-line">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={p.url} alt={`Photo ${i + 1}`} className="h-full w-full object-cover" />
+          {zones
+            .filter((z) => z.photo === i)
+            .map((z, k) => (
+              <span
+                key={k}
+                className="rise absolute rounded border-2 border-accent"
+                style={{ left: `${z.x * 100}%`, top: `${z.y * 100}%`, width: `${z.w * 100}%`, height: `${z.h * 100}%`, animationDelay: `${k * 120}ms` }}
+                title={z.label}
+              />
+            ))}
+        </figure>
+      ))}
+    </div>
   );
 }

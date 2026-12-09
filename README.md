@@ -38,7 +38,7 @@ Chaque service externe est facultatif ; l'état réel est affiché sur `/statut`
 | Stockage photos et PDF | Disque local `.data/storage` | Supabase Storage (bucket privé) |
 | Paiement | Bouton « Confirmer le paiement simulé » | Stripe Checkout + Connect (comptes Express) |
 | Abonnements | Changement de formule simulé | Stripe Billing + portail client |
-| Reconnaissance photo | Saisie manuelle guidée | Claude (vision), sortie validée par Zod |
+| Analyse des photos | Saisie manuelle guidée | Gemini (défaut), Claude en secours ; sortie validée par Zod, cache, limites, page admin « IA » |
 | E-mails | Console + `/admin/emails` (liens magiques lisibles) | Resend |
 | SIRET / géocodage | API publiques gouvernementales (désactivables) | idem |
 | Trackdéchets | Désactivé (facultatif pour les déchets non dangereux) | `simulation` ; `api` non implémenté |
@@ -76,7 +76,7 @@ API publique : documentation OpenAPI sur `/api/docs` (JSON : `/api/openapi.json`
    - `APP_SECRET` (32+ caractères aléatoires : `openssl rand -hex 32`), `NEXT_PUBLIC_APP_URL` (URL de production).
    - `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET`.
    - `CRON_SECRET` : Vercel Cron appelle `/api/cron` chaque jour (`vercel.json`).
-   - Facultatif : `STRIPE_*`, `ANTHROPIC_API_KEY`, `RESEND_API_KEY` + `EMAIL_FROM`, `TRACKDECHETS_MODE`.
+   - Facultatif : `STRIPE_*`, `GEMINI_API_KEY` (+ `GEMINI_MODEL`, `AI_PROVIDER`), `ANTHROPIC_API_KEY`, `RESEND_API_KEY` + `EMAIL_FROM`, `TRACKDECHETS_MODE`.
    - Ne **pas** définir `DEMO_MODE` en production réelle et ne pas y lancer `db:seed` (comptes de démo).
 3. **Premier administrateur** : s'inscrire, puis `update users set is_admin = true where email = '…';` dans Supabase.
 4. **Stripe** :
@@ -84,7 +84,14 @@ API publique : documentation OpenAPI sur `/api/docs` (JSON : `/api/openapi.json`
    - Créer les produits/prix récurrents Volume et Connecté, puis coller leurs ID `price_…` dans `/admin/referentiels`.
    - Webhooks → endpoint `https://<domaine>/api/stripe/webhook`, événements : `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `account.updated`, `customer.subscription.updated`, `customer.subscription.deleted`. Copier le secret de signature dans `STRIPE_WEBHOOK_SECRET`.
    - En local : `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
-5. **Claude (reconnaissance photo)** : en local, `ant auth login` (connexion par navigateur à un compte Claude Console) ou `ANTHROPIC_API_KEY` ; en production, `ANTHROPIC_API_KEY`. Modèle par défaut `claude-opus-5-5`, modifiable par `ANTHROPIC_MODEL`.
+5. **Analyse des photos (Gemini, par défaut)** — c'est vous qui saisissez la clé, jamais dans le dépôt ni dans une conversation :
+   - Créer une clé sur Google AI Studio (de préférence sur un projet avec facturation activée : les conditions de l'offre payante excluent la réutilisation des données pour l'entraînement, voir LIMITES.md).
+   - Vercel → Project → Settings → Environment Variables : `GEMINI_API_KEY` (type *Sensitive*, environnements Production et Preview), `AI_PROVIDER=gemini`, éventuellement `GEMINI_MODEL` (défaut `gemini-3.5-flash`) et `GEMINI_FALLBACK_MODEL` (défaut `gemini-flash-latest`). Redéployer.
+   - En local : les mêmes lignes dans `.env.local` (ignoré par Git).
+   - Ne jamais préfixer par `NEXT_PUBLIC_` : la clé serait envoyée aux navigateurs. Un test et `npm run scan:bundle` le vérifient.
+   - Vérifier ensuite `/admin/ia` → « Tester avec une photo ». Limites et coûts : `AI_DAILY_LIMIT_PER_ORG`, `AI_MONTHLY_LIMIT_PER_ORG`, `AI_DAILY_GLOBAL_LIMIT`, `AI_MONTHLY_GLOBAL_LIMIT`, `AI_COST_*_PER_MTOK` (voir `.env.example`).
+   - Clé compromise ou exposée : la supprimer dans Google AI Studio, en créer une nouvelle, la remplacer dans Vercel, redéployer.
+   - **Claude (secours, facultatif)** : `ANTHROPIC_API_KEY` (en local, `ant auth login` suffit). Modèle par défaut `claude-opus-5-5`, modifiable par `ANTHROPIC_MODEL`. `AI_PROVIDER=claude` en fait le fournisseur principal ; `AI_PROVIDER=none` désactive l'analyse.
 6. **Resend** : vérifier le domaine d'envoi, renseigner `RESEND_API_KEY` et `EMAIL_FROM`.
 
 ## Sécurité

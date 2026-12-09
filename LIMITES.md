@@ -50,3 +50,13 @@ Elles sont visibles dans l'application et signalées comme telles.
 - **Indication « photo sombre / floue »** : heuristique (luminance moyenne, netteté par laplacien) calculée sur la variante 800 px. Indicative, jamais bloquante.
 - **Stockage en base (Vercel + Neon)** : les 6 variantes d'une photo pèsent ~150 à 400 Ko au total. À partir de quelques milliers de lots, passer à Supabase Storage (bucket privé, déjà pris en charge par `STORAGE_DRIVER=supabase`).
 - **Import par URL (Excel / API)** : HTTPS public uniquement, sans redirection, 10 s et 10 Mo maximum par image. Un hébergeur qui redirige (ex. lien de partage) est refusé : fournir l'URL directe du fichier. Une ligne Excel sans photo est importée **en brouillon**.
+
+## 5. Complément n°2 — analyse des photos (Gemini)
+
+- **Conditions de traitement des données de Google à vérifier.** Selon l'offre Gemini utilisée, les garanties diffèrent : les conditions de l'offre gratuite de l'API Gemini autorisent Google à utiliser les contenus envoyés pour améliorer ses produits (avec relecture humaine possible), celles de l'offre payante ne le font pas. **Avant la production : activer la facturation sur le projet Google de la clé (ou utiliser Vertex AI) et relire les conditions en vigueur.** Point à faire valider avec le DPA.
+- **Clé Gemini passée par une conversation de développement** : elle doit être **régénérée** avant la mise en production (voir SECURITY.md).
+- **Modèle** : `gemini-3.5-flash` par défaut. `gemini-3.8-flash` (plus récent) renvoyait des erreurs 503 « forte demande » au moment du développement ; il est utilisable par `GEMINI_MODEL`, avec repli automatique sur `GEMINI_FALLBACK_MODEL`.
+- **Précision non mesurée sur de vraies photos** : les tests utilisent des réponses simulées et des illustrations générées. La page `/admin/ia` mesure la précision réelle (matière correcte, poids final dans la fourchette, écart moyen) à partir des corrections des ateliers ayant donné leur consentement.
+- **Coûts** : estimation à partir des jetons renvoyés par l'API et d'un tarif saisi dans `AI_COST_*_PER_MTOK` ; la facture du fournisseur fait foi.
+- **Zones détectées** : cadres approximatifs fournis par le modèle, purement indicatifs (aide visuelle).
+- **Délai** : 25 s maximum (nouvelles tentatives comprises) ; au-delà, saisie manuelle. Le vendeur peut aussi passer en saisie manuelle sans attendre.
