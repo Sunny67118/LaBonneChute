@@ -4,18 +4,14 @@ import { getDb } from "@/server/db";
 import { signedUrl } from "@/server/storage";
 import type { Org } from "@/server/auth";
 import type { TxRow } from "@/server/transactions";
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Textarea } from "./ui";
+import { Package, Star, Truck, ShieldCheck, Scale, AlertTriangle } from "lucide-react";
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Textarea, Timeline } from "./ui";
+import { DocStack, EscrowLock, SuccessRing, type EscrowState } from "./tx-motion";
+import { txSteps } from "@/lib/tx-steps";
 import { TxStatusBadge } from "./status-badges";
 import { MessageThread } from "./message-thread";
 import { dateFr, eur, num, weight } from "@/lib/format";
 import { confirmReceptionAction, markDeliveredAction, openDisputeAction, rateAction } from "@/app/actions/transactions";
-
-const STEPS: [string, string[]][] = [
-  ["Payé (fonds retenus)", ["paye", "a_retirer", "livre", "receptionne", "libere", "litige", "rembourse_partiel"]],
-  ["Enlevé / livré", ["livre", "receptionne", "libere", "rembourse_partiel"]],
-  ["Réceptionné et pesé", ["receptionne", "libere"]],
-  ["Paiement libéré", ["libere"]],
-];
 
 export async function TransactionView({ txId, org, role }: { txId: string; org: Org; role: "buyer" | "seller" }) {
   const db = await getDb();
@@ -39,23 +35,33 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
   const canReceive = role === "buyer" && ["paye", "a_retirer", "livre"].includes(tx.status);
   const canDispute = ["paye", "a_retirer", "livre", "receptionne"].includes(tx.status) && !tx.released_at;
   const canRate = ["libere", "rembourse_partiel", "receptionne"].includes(tx.status) && !myRating;
+  const steps = txSteps(tx.status, tx.logistics);
+  const escrow: EscrowState = tx.status === "en_attente_paiement" || tx.status === "annule" ? "pending" : tx.status === "libere" ? "released" : tx.status.startsWith("rembourse") ? "refunded" : "held";
+  const hints = [tx.paid_at ? dateFr(tx.paid_at) : undefined, tx.logistics === "enlevement" && tx.pickup_slot ? dateFr(tx.pickup_slot, true) : undefined, tx.received_at ? dateFr(tx.received_at) : undefined, tx.released_at ? dateFr(tx.released_at) : undefined];
+  const docItems = docs.map((d) => ({
+    id: d.id,
+    label: d.kind === "cession" ? "Certificat de cession" : d.kind === "facture" ? "Facture" : d.kind === "bordereau" ? "Bordereau" : d.kind,
+    number: d.number,
+    href: signedUrl(d.storage_path),
+    badge: d.template_variant?.endsWith("pesee") ? "après pesée" : undefined,
+  }));
   return (
     <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
       <div className="flex flex-col gap-4">
-        <PageHeader title={tx.title} subtitle={<>Transaction {tx.reference} — <TxStatusBadge status={tx.status} /> {tx.payment_mode === "simule" && <Badge tone="orange">paiement simulé</Badge>}</>} />
-        <Card>
-          <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Avancement">
-            {STEPS.map(([label, states], i) => {
-              const done = states.includes(tx.status);
-              return (
-                <li key={label} className={`rounded-lg border p-2 text-xs ${done ? "border-green bg-green-soft font-semibold" : "border-border text-muted"}`}>
-                  {done ? "✓" : i + 1}. {label}
-                </li>
-              );
-            })}
-          </ol>
-          {tx.status === "en_attente_paiement" && role === "buyer" && <div className="mt-3"><Alert>Paiement non finalisé. <Link className="font-semibold underline" href={`/app/acheter/paiement/${tx.id}`}>Payer maintenant</Link></Alert></div>}
-          {tx.auto_release_at && !tx.released_at && tx.status !== "litige" && <p className="mt-3 text-sm text-muted">Sans litige, le paiement sera libéré automatiquement le {dateFr(tx.auto_release_at)}.</p>}
+        <PageHeader
+          eyebrow={role === "buyer" ? "Achat" : "Vente"}
+          title={tx.title}
+          subtitle={<span className="inline-flex flex-wrap items-center gap-2">Transaction <span className="tabular">{tx.reference}</span> <TxStatusBadge status={tx.status} /> {tx.payment_mode === "simule" && <Badge tone="warning">paiement simulé</Badge>}</span>}
+        />
+        <Card className="flex flex-col gap-5">
+          {tx.status === "libere" ? (
+            <SuccessRing label={role === "buyer" ? "Transaction terminée" : "Paiement reçu"} sub={tx.released_at ? `Libéré le ${dateFr(tx.released_at)}` : undefined} />
+          ) : (
+            <EscrowLock state={escrow} />
+          )}
+          <Timeline steps={steps.steps.map((label, i) => ({ label, hint: hints[i] }))} current={steps.current} failed={tx.status === "litige"} />
+          {tx.status === "en_attente_paiement" && role === "buyer" && <Alert>Paiement non finalisé. <Link className="font-semibold underline" href={`/app/acheter/paiement/${tx.id}`}>Payer maintenant</Link></Alert>}
+          {tx.auto_release_at && !tx.released_at && tx.status !== "litige" && <p className="text-sm text-text-2">Sans litige, le paiement sera libéré automatiquement le {dateFr(tx.auto_release_at)}.</p>}
         </Card>
         {dispute && (
           <Alert tone={dispute.status.startsWith("resolu") ? "green" : "red"}>
@@ -64,31 +70,31 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
           </Alert>
         )}
         <Card>
-          <h2 className="mb-2 font-bold">{role === "buyer" ? "Vendeur" : "Acheteur"}</h2>
+          <h2 className="mb-3 font-display font-semibold">{role === "buyer" ? "Vendeur" : "Acheteur"}</h2>
           {paid ? (
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-              <dt className="text-muted">Raison sociale</dt><dd className="font-semibold">{tx.counterpart}</dd>
-              <dt className="text-muted">SIRET</dt><dd>{tx.c_siret ?? "—"}</dd>
-              <dt className="text-muted">Adresse</dt><dd>{tx.c_address ?? "—"}</dd>
-              <dt className="text-muted">Contact</dt><dd>{[tx.c_email, tx.c_phone].filter(Boolean).join(" — ") || "via la messagerie"}</dd>
-              {role === "buyer" && <><dt className="text-muted">Lieu d&apos;enlèvement</dt><dd className="font-semibold">{tx.pickup_address ?? tx.c_address}</dd></>}
+              <dt className="text-text-2">Raison sociale</dt><dd className="font-semibold">{tx.counterpart}</dd>
+              <dt className="text-text-2">SIRET</dt><dd>{tx.c_siret ?? "—"}</dd>
+              <dt className="text-text-2">Adresse</dt><dd>{tx.c_address ?? "—"}</dd>
+              <dt className="text-text-2">Contact</dt><dd>{[tx.c_email, tx.c_phone].filter(Boolean).join(" — ") || "via la messagerie"}</dd>
+              {role === "buyer" && <><dt className="text-text-2">Lieu d&apos;enlèvement</dt><dd className="font-semibold">{tx.pickup_address ?? tx.c_address}</dd></>}
             </dl>
           ) : (
-            <p className="text-sm text-muted">Coordonnées complètes révélées après paiement.</p>
+            <p className="text-sm text-text-2">Coordonnées complètes révélées après paiement.</p>
           )}
           <p className="mt-3 text-sm">
-            {tx.logistics === "enlevement" ? <>🚚 <strong>Enlèvement direct</strong> — créneau proposé : {dateFr(tx.pickup_slot, true)}</> : <>📦 <strong>Livraison</strong> {shipment && `— ${shipment.carrier_name}, suivi ${shipment.tracking_ref ?? "à venir"} (${shipment.status})`}</>}
+            {tx.logistics === "enlevement" ? <span className="inline-flex items-center gap-1.5"><Truck aria-hidden className="h-4 w-4 text-accent" /><strong>Enlèvement direct</strong> — créneau proposé : {dateFr(tx.pickup_slot, true)}</span> : <span className="inline-flex items-center gap-1.5"><Package aria-hidden className="h-4 w-4 text-accent" /><strong>Livraison</strong> {shipment && `— ${shipment.carrier_name}, suivi ${shipment.tracking_ref ?? "à venir"} (${shipment.status})`}</span>}
           </p>
-          {tx.distance_km && <p className="text-sm text-muted">Distance : {num(tx.distance_km, 0)} km</p>}
+          {tx.distance_km && <p className="text-sm text-text-2">Distance : {num(tx.distance_km, 0)} km</p>}
         </Card>
         {canReceive && (
           <Card>
-            <h2 className="mb-2 font-bold">Confirmer la réception</h2>
-            <p className="mb-3 text-sm text-muted">Pesez la matière : <strong>la pesée fait foi</strong>. La confirmation libère le paiement au vendeur. En cas de problème, ouvrez plutôt un litige.</p>
+            <h2 className="mb-2 flex items-center gap-2 font-display font-semibold"><Scale aria-hidden className="h-5 w-5 text-accent" /> Confirmer la réception</h2>
+            <p className="mb-3 text-sm text-text-2">Pesez la matière : <strong>la pesée fait foi</strong>. La confirmation libère le paiement au vendeur. En cas de problème, ouvrez plutôt un litige.</p>
             <form action={confirmReceptionAction} className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <input type="hidden" name="tx_id" value={tx.id} />
               <Field label="Poids réel pesé (kg)" htmlFor="kg"><Input id="kg" name="actual_weight_kg" type="number" step="0.1" min="0.1" required defaultValue={Number(tx.estimated_weight_kg)} /></Field>
-              <Button type="submit" variant="green">✓ Matière reçue et conforme</Button>
+              <Button type="submit" variant="green"><ShieldCheck aria-hidden className="h-4 w-4" /> Matière reçue et conforme</Button>
             </form>
           </Card>
         )}
@@ -97,25 +103,25 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
         )}
         {canRate && (
           <Card>
-            <h2 className="mb-2 font-bold">Noter {role === "buyer" ? "le vendeur" : "l'acheteur"}</h2>
+            <h2 className="mb-2 flex items-center gap-2 font-display font-semibold"><Star aria-hidden className="h-5 w-5 text-accent" /> Noter {role === "buyer" ? "le vendeur" : "l'acheteur"}</h2>
             <form action={rateAction} className="grid gap-3 sm:grid-cols-[auto_1fr_auto] sm:items-end">
               <input type="hidden" name="tx_id" value={tx.id} />
               <input type="hidden" name="back" value={back} />
-              <Field label="Note" htmlFor="score"><Select id="score" name="score" defaultValue="5">{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{"★".repeat(n)}</option>)}</Select></Field>
+              <Field label="Note" htmlFor="score"><Select id="score" name="score" defaultValue="5">{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} / 5</option>)}</Select></Field>
               <Field label="Commentaire" htmlFor="cm"><Input id="cm" name="comment" /></Field>
               <Button type="submit" variant="secondary">Envoyer</Button>
             </form>
           </Card>
         )}
         <Card>
-          <h2 className="mb-3 font-bold">Messages</h2>
+          <h2 className="mb-3 font-display font-semibold">Messages</h2>
           <MessageThread lotId={tx.lot_id} buyerOrgId={tx.buyer_org_id} viewerOrgId={org.id} back={back} />
         </Card>
       </div>
       <aside className="flex flex-col gap-4">
         <Card>
-          <h2 className="mb-2 font-bold">Montants</h2>
-          <dl className="grid grid-cols-[1fr_auto] gap-1 text-sm">
+          <h2 className="mb-3 font-display font-semibold">Montants</h2>
+          <dl className="tabular grid grid-cols-[1fr_auto] gap-1.5 text-sm">
             <dt>Prix du lot</dt><dd>{eur(tx.lot_price_cents)}</dd>
             {role === "buyer" ? (
               <>
@@ -126,7 +132,7 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
             ) : (
               <>
                 <dt>Commission ({tx.seller_plan})</dt><dd>− {eur(tx.seller_commission_cents)}</dd>
-                <dt className="font-bold">Net pour vous</dt><dd className="font-bold text-green">{eur(tx.seller_net_cents)}</dd>
+                <dt className="font-bold">Net pour vous</dt><dd className="tabular font-display text-lg font-bold text-success">{eur(tx.seller_net_cents)}</dd>
               </>
             )}
             {Number(tx.refunded_cents) > 0 && (<><dt>Remboursé</dt><dd>{eur(tx.refunded_cents)}</dd></>)}
@@ -134,20 +140,14 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
           {tx.actual_weight_kg && <p className="mt-2 text-sm">Poids pesé : <strong>{weight(tx.actual_weight_kg)}</strong> (estimé {weight(tx.estimated_weight_kg)})</p>}
         </Card>
         <Card>
-          <h2 className="mb-2 font-bold">Documents</h2>
-          {docs.length === 0 ? <p className="text-sm text-muted">Générés au paiement.</p> : (
-            <ul className="flex flex-col gap-1 text-sm">
-              {docs.map((d) => (
-                <li key={d.id}><a className="underline" href={signedUrl(d.storage_path)} target="_blank" rel="noreferrer">📄 {d.kind === "cession" ? "Certificat de cession" : d.kind === "facture" ? "Facture" : d.kind} {d.number}</a>{d.template_variant?.endsWith("pesee") && <Badge className="ml-1">après pesée</Badge>}</li>
-              ))}
-            </ul>
-          )}
+          <h2 className="mb-3 font-display font-semibold">Documents</h2>
+          {docItems.length === 0 ? <p className="text-sm text-text-2">Générés automatiquement au paiement.</p> : <DocStack docs={docItems} />}
           {role === "seller" && paid && <Link href="/app/documents" className="mt-2 block text-sm underline">Registre des déchets →</Link>}
         </Card>
         {canDispute && (
           <Card>
             <details>
-              <summary className="cursor-pointer font-bold text-danger">Signaler un problème (litige)</summary>
+              <summary className="flex cursor-pointer items-center gap-2 font-semibold text-danger"><AlertTriangle aria-hidden className="h-4 w-4" /> Signaler un problème (litige)</summary>
               <form action={openDisputeAction} className="mt-3 flex flex-col gap-3" encType="multipart/form-data">
                 <input type="hidden" name="tx_id" value={tx.id} />
                 <input type="hidden" name="back" value={back} />

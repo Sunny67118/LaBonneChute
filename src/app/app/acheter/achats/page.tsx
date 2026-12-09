@@ -9,9 +9,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const ctx = await requireOrg();
   return (
     <div>
-      <PageHeader title="Mes achats" />
+      <PageHeader eyebrow="Acheter" title="Mes achats" subtitle="Paiement sécurisé : les fonds ne sont libérés qu'après votre pesée." />
       <Flash sp={sp} />
-      <TxList orgId={ctx.org.id} role="buyer" />
+      <TxList orgId={ctx.org.id} role="buyer" filter={sp.f === "en_cours" || sp.f === "terminees" ? sp.f : undefined} />
     </div>
   );
 }

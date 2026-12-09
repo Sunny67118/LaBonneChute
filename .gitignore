@@ -51,3 +51,4 @@ next-env.d.ts
 *.pem
 *.key
 tests/e2e/zz-shots.spec.ts
+tests/e2e/zz-*.spec.ts
