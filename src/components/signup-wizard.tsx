@@ -44,7 +44,7 @@ export function SignupWizard({ action, initialMode }: { action: (fd: FormData) =
       <section data-step={0} hidden={step !== 0} className="flex flex-col gap-4">
         <Field label="Nom et prénom" htmlFor="full_name"><Input id="full_name" name="full_name" required autoComplete="name" /></Field>
         <Field label="E-mail professionnel" htmlFor="email"><Input id="email" name="email" type="email" required autoComplete="email" /></Field>
-        <Field label="Mot de passe (8 caractères min.)" htmlFor="password"><Input id="password" name="password" type="password" minLength={8} required autoComplete="new-password" /></Field>
+        <Field label="Mot de passe (12 caractères min.)" htmlFor="password"><Input id="password" name="password" type="password" minLength={12} required autoComplete="new-password" /></Field>
       </section>
 
       <section data-step={1} hidden={step !== 1}>

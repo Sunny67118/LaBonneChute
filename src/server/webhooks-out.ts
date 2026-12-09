@@ -3,6 +3,7 @@ import { getDb, type Queryable } from "./db";
 import { hmac } from "./crypto";
 import { log } from "./log";
 import { getEntitlements } from "./entitlements";
+import { assertPublicWebhookUrl } from "./net-guard";
 
 /**
  * Webhooks sortants signés (HMAC-SHA256).
@@ -27,7 +28,10 @@ export async function emitWebhook(orgId: string, event: string, data: Record<str
     let status: number | null = null;
     let error: string | null = null;
     try {
+      // Re-vérifié à chaque envoi : le DNS a pu changer depuis l'enregistrement (DNS rebinding).
+      await assertPublicWebhookUrl(h.url);
       const res = await fetch(h.url, {
+        redirect: "error",
         method: "POST",
         headers: { "Content-Type": "application/json", "X-LBC-Event": event, "X-LBC-Signature": signPayload(h.secret, body) },
         body,

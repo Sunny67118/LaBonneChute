@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { Suspense } from "react";
 import "./globals.css";
 import { Toaster } from "@/components/toaster";
@@ -20,6 +20,7 @@ export const viewport: Viewport = { themeColor: "#0e1114", width: "device-width"
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const pref = (await cookies()).get("lbc_theme")?.value;
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   const theme = pref === "light" || pref === "system" ? pref : "dark";
   return (
     <html lang="fr" data-theme={theme} className={`${inter.variable} ${display.variable} h-full antialiased`}>
@@ -32,6 +33,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Toaster />
         </Suspense>
         <script
+          nonce={nonce}
           dangerouslySetInnerHTML={{
             __html: `if('serviceWorker' in navigator && (location.protocol==='https:'||location.hostname==='localhost')){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))}`,
           }}

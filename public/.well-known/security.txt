@@ -1,0 +1,7 @@
+# Signalement de vulnérabilités — La Bonne Chute
+# À COMPLÉTER avant la mise en production officielle : remplacer le contact par une adresse réelle surveillée.
+Contact: mailto:securite@example.org
+Expires: 2027-12-31T23:00:00.000Z
+Preferred-Languages: fr, en
+Policy: https://la-bonne-chute.vercel.app/securite
+Canonical: https://la-bonne-chute.vercel.app/.well-known/security.txt

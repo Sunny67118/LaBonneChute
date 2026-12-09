@@ -12,13 +12,10 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import clsx from "clsx";
-import {
-  Bell, BellRing, Boxes, Building2, Camera, ChevronDown, CreditCard, FileSpreadsheet, FileText, HandCoins, Heart, LayoutDashboard, Leaf,
-  LifeBuoy, LogOut, MessagesSquare, Plus, QrCode, Search, Shield, ShoppingBag, ArrowLeftRight,
-} from "lucide-react";
+import { ArrowLeftRight, Bell, BellRing, Boxes, Building2, Camera, ChevronDown, CreditCard, FileSpreadsheet, FileText, HandCoins, Heart, KeyRound, LayoutDashboard, Leaf, LifeBuoy, LogOut, MessagesSquare, MonitorSmartphone, Plus, QrCode, Search, Shield, ShoppingBag } from "lucide-react";
 import { Logo } from "./logo";
 import { duration, ease, spring, staggerDelay } from "@/lib/motion";
-import { logoutAction, switchOrgAction } from "@/app/actions/auth";
+import { logoutAction, logoutEverywhereAction, switchOrgAction } from "@/app/actions/auth";
 import { activateSideAction } from "@/app/actions/ui";
 
 export type Mode = "sell" | "buy";
@@ -317,6 +314,7 @@ function ProfileMenu(p: ShellProps) {
         </div>
         <MenuLink href="/app/compte" icon={Building2}>Compte et organisation</MenuLink>
         <MenuLink href="/app/abonnement" icon={CreditCard}>Abonnement</MenuLink>
+        <MenuLink href="/compte/securite" icon={KeyRound}>Sécurité du compte</MenuLink>
         <MenuLink href="/app/vendre/integrations" icon={FileSpreadsheet}>API et webhooks</MenuLink>
         {p.isAdmin && <MenuLink href="/admin" icon={Shield}>Back-office</MenuLink>}
         {p.orgs.length > 1 && (
@@ -335,6 +333,11 @@ function ProfileMenu(p: ShellProps) {
         <form action={logoutAction} className="mt-1 border-t border-line pt-1">
           <button className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-sm text-danger hover:bg-bg-3">
             <LogOut className="h-4 w-4" aria-hidden /> Se déconnecter
+          </button>
+        </form>
+        <form action={logoutEverywhereAction}>
+          <button className="flex min-h-10 w-full items-center gap-2 rounded-lg px-3 text-left text-xs text-text-2 hover:bg-bg-3">
+            <MonitorSmartphone className="h-4 w-4" aria-hidden /> Se déconnecter de tous les appareils
           </button>
         </form>
       </div>

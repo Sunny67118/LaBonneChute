@@ -4,9 +4,13 @@ import { headers } from "next/headers";
 import { z } from "zod";
 import { getDb } from "@/server/db";
 import {
+  completeMfa,
   createMagicLink,
   createSession,
+  destroyAllSessions,
   destroySession,
+  getPendingMfa,
+  markReauth,
   getCtx,
   hashPassword,
   requireUser,
@@ -17,7 +21,9 @@ import { runAction, str } from "@/server/action-utils";
 import { emailLayout, sendEmail, audit } from "@/server/notify";
 import { geocode, isValidSiret, lookupSiret } from "@/server/public-apis";
 import { rateLimit } from "@/server/rate-limit";
-import { randomToken } from "@/server/crypto";
+import { decrypt, randomToken, sha256 } from "@/server/crypto";
+import { MIN_PASSWORD_LENGTH, assertStrongPassword } from "@/server/passwords";
+import { verifyTotp } from "@/lib/totp";
 import { redirect } from "next/navigation";
 
 async function clientIp() {
@@ -27,16 +33,65 @@ async function clientIp() {
 
 const safeNext = (n: string) => (n.startsWith("/") && !n.startsWith("//") ? n : "/app");
 
+/** Message UNIQUE pour tout échec de connexion : pas d'énumération des comptes ni de l'état de verrouillage. */
+const LOGIN_FAILED = "E-mail ou mot de passe incorrect, ou trop de tentatives. Réessayez dans quelques minutes.";
+// Empreinte factice : le temps de réponse est le même que le compte existe ou non.
+const DUMMY_HASH = "$2b$10$H4Y88qmCjdTRRh5jWS/6YezduVZxdiwUEuuosA.mIbkKoaiejry0q";
+
+/** Verrouillage progressif : 5 échecs → 1 min, puis 2, 4, 8… jusqu'à 60 min. */
+export async function lockMinutesAfter(failures: number) {
+  return failures < 5 ? 0 : Math.min(60, 2 ** (failures - 5));
+}
+
 export async function loginAction(fd: FormData) {
   const next = safeNext(str(fd, "next"));
   await runAction(`/connexion?next=${encodeURIComponent(next)}`, async () => {
-    const email = str(fd, "email").toLowerCase();
-    if (!(await rateLimit(`login:${await clientIp()}`, 20, 600))) throw new UserError("Trop de tentatives. Réessayez dans quelques minutes.");
+    const email = str(fd, "email").toLowerCase().slice(0, 200);
+    const password = str(fd, "password").slice(0, 200);
+    const ip = await clientIp();
+    const okIp = await rateLimit(`login:ip:${ip}`, 20, 600);
+    const okEmail = await rateLimit(`login:email:${email}`, 10, 900);
     const db = await getDb();
-    const u = await db.one<{ id: string; password_hash: string | null }>("select id, password_hash from users where email = $1", [email]);
-    if (!u?.password_hash || !(await verifyPassword(str(fd, "password"), u.password_hash))) throw new UserError("E-mail ou mot de passe incorrect.");
+    const u = await db.one<{ id: string; password_hash: string | null; failed_logins: number; locked_until: string | null; totp_enabled: boolean }>(
+      "select id, password_hash, failed_logins, locked_until, totp_enabled from users where email = $1",
+      [email],
+    );
+    const valid = await verifyPassword(password, u?.password_hash ?? DUMMY_HASH);
+    const locked = u?.locked_until != null && new Date(u.locked_until).getTime() > Date.now();
+    if (!okIp || !okEmail || !u?.password_hash || !valid || locked) {
+      if (u && !locked) {
+        const n = u.failed_logins + 1;
+        const mins = await lockMinutesAfter(n);
+        await db.query("update users set failed_logins = $2, locked_until = case when $3 > 0 then now() + make_interval(mins => $3) else locked_until end where id = $1", [u.id, n, mins]);
+        if (mins > 0) await audit("auth.locked", { userId: u.id, details: { failures: n, minutes: mins } });
+      }
+      await audit("auth.login_failed", { details: { ip_hash: sha256(ip).slice(0, 16) } });
+      throw new UserError(LOGIN_FAILED);
+    }
+    await db.query("update users set failed_logins = 0, locked_until = null where id = $1", [u.id]);
+    if (u.totp_enabled) {
+      await createSession(u.id, { mfaPending: true });
+      return `/connexion/2fa?next=${encodeURIComponent(next)}`;
+    }
     await createSession(u.id);
     await audit("auth.login", { userId: u.id });
+    return next;
+  });
+}
+
+export async function verifyMfaAction(fd: FormData) {
+  const next = safeNext(str(fd, "next"));
+  await runAction(`/connexion/2fa?next=${encodeURIComponent(next)}`, async () => {
+    const pending = await getPendingMfa();
+    if (!pending) return "/connexion?erreur=" + encodeURIComponent("Session expirée : reconnectez-vous.");
+    if (!(await rateLimit(`mfa:${pending.userId}`, 6, 600))) throw new UserError("Trop de tentatives. Reconnectez-vous dans quelques minutes.");
+    const db = await getDb();
+    const u = await db.one<{ totp_secret_enc: string | null; totp_last_step: string | null }>("select totp_secret_enc, totp_last_step from users where id = $1", [pending.userId]);
+    const step = u?.totp_secret_enc ? verifyTotp(decrypt(u.totp_secret_enc), str(fd, "code"), Date.now(), u.totp_last_step == null ? null : Number(u.totp_last_step)) : null;
+    if (step == null) throw new UserError("Code incorrect ou expiré.");
+    await db.query("update users set totp_last_step = $2 where id = $1", [pending.userId, step]);
+    await completeMfa(pending.userId);
+    await audit("auth.login", { userId: pending.userId, details: { mfa: true } });
     return next;
   });
 }
@@ -44,9 +99,11 @@ export async function loginAction(fd: FormData) {
 export async function magicLinkAction(fd: FormData) {
   const next = safeNext(str(fd, "next"));
   await runAction("/connexion", async () => {
-    const email = str(fd, "email").toLowerCase();
+    const email = str(fd, "email").toLowerCase().slice(0, 200);
     if (!email.includes("@")) throw new UserError("Indiquez une adresse e-mail valide.");
-    if (!(await rateLimit(`magic:${email}`, 5, 900))) throw new UserError("Trop de demandes. Réessayez plus tard.");
+    const generic = `/connexion?ok=${encodeURIComponent("Si un compte existe pour cette adresse, un lien de connexion vient d'être envoyé (en mode démo : voir Admin → E-mails).")}`;
+    // Limitation silencieuse : même réponse, aucun e-mail envoyé au-delà du quota.
+    if (!(await rateLimit(`magic:${email}`, 5, 900)) || !(await rateLimit(`magic:ip:${await clientIp()}`, 20, 900))) return generic;
     const db = await getDb();
     const u = await db.one("select id from users where email = $1", [email]);
     // Réponse identique que le compte existe ou non (pas d'énumération des comptes).
@@ -55,13 +112,47 @@ export async function magicLinkAction(fd: FormData) {
       const link = `/auth/lien/${token}?next=${encodeURIComponent(next)}`;
       await sendEmail(email, "Votre lien de connexion La Bonne Chute", emailLayout("Connexion en un clic", "Ce lien est valable 20 minutes et ne peut servir qu'une fois.", link));
     }
-    return `/connexion?ok=${encodeURIComponent("Si un compte existe pour cette adresse, un lien de connexion vient d'être envoyé (en mode démo : voir Admin → E-mails).")}`;
+    return generic;
   });
 }
 
 export async function logoutAction() {
   await destroySession();
-  redirect("/");
+  redirect("/connexion?ok=" + encodeURIComponent("Vous êtes déconnecté."));
+}
+
+export async function logoutEverywhereAction() {
+  const ctx = await requireUser();
+  await destroyAllSessions(ctx.user.id);
+  await audit("auth.logout_all", { userId: ctx.user.id });
+  redirect("/connexion?ok=" + encodeURIComponent("Toutes vos sessions ont été fermées."));
+}
+
+/** Réauthentification (mot de passe ou code TOTP) avant une action sensible. */
+export async function reauthAction(fd: FormData) {
+  const next = safeNext(str(fd, "next"));
+  const ctx = await requireUser();
+  await runAction(`/reauth?next=${encodeURIComponent(next)}`, async () => {
+    if (!(await rateLimit(`reauth:${ctx.user.id}`, 8, 600))) throw new UserError("Trop de tentatives. Réessayez dans quelques minutes.");
+    const db = await getDb();
+    const u = await db.one<{ password_hash: string | null; totp_enabled: boolean; totp_secret_enc: string | null; totp_last_step: string | null }>(
+      "select password_hash, totp_enabled, totp_secret_enc, totp_last_step from users where id = $1",
+      [ctx.user.id],
+    );
+    const code = str(fd, "code");
+    let ok = false;
+    if (code && u?.totp_enabled && u.totp_secret_enc) {
+      const step = verifyTotp(decrypt(u.totp_secret_enc), code, Date.now(), u.totp_last_step == null ? null : Number(u.totp_last_step));
+      if (step != null) {
+        ok = true;
+        await db.query("update users set totp_last_step = $2 where id = $1", [ctx.user.id, step]);
+      }
+    } else if (u?.password_hash) ok = await verifyPassword(str(fd, "password"), u.password_hash);
+    if (!ok) throw new UserError("Vérification échouée.");
+    await markReauth(ctx.sessionId);
+    await audit("auth.reauth", { userId: ctx.user.id });
+    return next;
+  });
 }
 
 export async function switchOrgAction(fd: FormData) {
@@ -73,7 +164,7 @@ export async function switchOrgAction(fd: FormData) {
 
 const SignupSchema = z.object({
   email: z.string().trim().toLowerCase().email("Adresse e-mail invalide"),
-  password: z.string().min(8, "Mot de passe : 8 caractères minimum"),
+  password: z.string().min(MIN_PASSWORD_LENGTH, `Mot de passe : ${MIN_PASSWORD_LENGTH} caractères minimum`).max(200),
   full_name: z.string().trim().min(2, "Indiquez votre nom").max(100),
 });
 
@@ -121,7 +212,12 @@ export async function signupAction(fd: FormData) {
     if (fd.get("cgu") !== "on") throw new UserError("Vous devez accepter les CGU.");
     const u = SignupSchema.parse({ email: str(fd, "email"), password: str(fd, "password"), full_name: str(fd, "full_name") });
     const db = await getDb();
-    if (await db.one("select 1 from users where email = $1", [u.email])) throw new UserError("Un compte existe déjà avec cet e-mail. Connectez-vous.");
+    if (await db.one("select 1 from users where email = $1", [u.email])) {
+      // Pas de confirmation explicite de l'existence du compte : on prévient le titulaire par e-mail.
+      await sendEmail(u.email, "Tentative d'inscription avec votre adresse", emailLayout("Vous avez déjà un compte", "Quelqu'un (peut-être vous) a tenté de créer un compte avec cette adresse. Si c'est vous, connectez-vous ou demandez un lien de connexion.", "/connexion"));
+      throw new UserError("Inscription impossible avec ces informations. Si vous avez déjà un compte, connectez-vous ou demandez un lien de connexion.");
+    }
+    await assertStrongPassword(u.password, u.email);
     // Validation de l'organisation avant de créer l'utilisateur (erreurs regroupées)
     OrgSchema.parse({
       siret: str(fd, "siret"),

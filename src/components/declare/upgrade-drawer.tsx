@@ -14,6 +14,10 @@ export function UpgradeDrawer({ plan, planLabel, priceLabel, features, canChange
   const router = useRouter();
   const [state, action, pending] = useActionState(inlineChangePlanAction, null);
   useEffect(() => {
+    if (state?.reauth) {
+      window.location.assign(`/reauth?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+      return;
+    }
     if (!state?.ok) return;
     if (state.url) window.location.assign(state.url); // Stripe Checkout
     else {

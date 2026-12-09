@@ -3,19 +3,30 @@ import { NextResponse, type NextRequest } from "next/server";
 import { authenticateApiKey, type ApiOrg } from "./api-keys";
 import { rateLimit } from "./rate-limit";
 import { toMessage } from "./action-utils";
+import { getDb } from "./db";
 
 export type Handler = (req: NextRequest, org: ApiOrg) => Promise<NextResponse>;
 
 /** Enveloppe commune de l'API publique : clé Bearer, droit « Connecté », limitation de débit, erreurs JSON. */
-export function apiRoute(handler: Handler) {
+export function apiRoute(handler: Handler, opts: { scope?: string } = {}) {
   return async (req: NextRequest) => {
     const org = await authenticateApiKey(req.headers.get("authorization"));
     if (!org) return NextResponse.json({ error: { code: "unauthorized", message: "Clé API invalide, révoquée, ou formule Connecté inactive." } }, { status: 401 });
-    if (!(await rateLimit(`api:${org.id}`, 300, 60))) return NextResponse.json({ error: { code: "rate_limited", message: "300 requêtes / minute maximum." } }, { status: 429 });
+    const done = async (res: NextResponse) => {
+      // Journal des appels (sans corps ni en-têtes : aucune donnée sensible).
+      const db = await getDb();
+      await db.query("insert into api_request_log(api_key_id, organization_id, method, path, status) values ($1,$2,$3,$4,$5)", [org.key_id, org.id, req.method, new URL(req.url).pathname, res.status]).catch(() => null);
+      return res;
+    };
+    const scope = opts.scope ?? (req.method === "GET" ? "lots:read" : "lots:write");
+    if (!org.scopes.includes(scope)) return done(NextResponse.json({ error: { code: "forbidden", message: `Portée « ${scope} » absente de cette clé.` } }, { status: 403 }));
+    // Limitation par clé et par organisation.
+    if (!(await rateLimit(`api:key:${org.key_id}`, 120, 60)) || !(await rateLimit(`api:${org.id}`, 300, 60)))
+      return done(NextResponse.json({ error: { code: "rate_limited", message: "Limite atteinte (120 requêtes / minute par clé)." } }, { status: 429 }));
     try {
-      return await handler(req, org);
+      return done(await handler(req, org));
     } catch (e) {
-      return NextResponse.json({ error: { code: "invalid_request", message: toMessage(e) } }, { status: 400 });
+      return done(NextResponse.json({ error: { code: "invalid_request", message: toMessage(e) } }, { status: 400 }));
     }
   };
 }

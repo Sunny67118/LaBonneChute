@@ -24,14 +24,16 @@ export interface ApiOrg {
   subscription_status: string;
   rse_option: boolean;
   status: string;
+  key_id: string;
+  scopes: string[];
 }
 
 export async function authenticateApiKey(header: string | null): Promise<ApiOrg | null> {
   if (!header?.startsWith("Bearer ")) return null;
   const key = header.slice(7).trim();
   const db = await getDb();
-  const org = await db.one<ApiOrg & { key_id: string }>(
-    `select o.id, o.name, o.plan, o.subscription_status, o.rse_option, o.status, k.id as key_id
+  const org = await db.one<ApiOrg>(
+    `select o.id, o.name, o.plan, o.subscription_status, o.rse_option, o.status, k.id as key_id, k.scopes
      from api_keys k join organizations o on o.id = k.organization_id where k.key_hash = $1 and k.revoked_at is null`,
     [sha256(key)],
   );

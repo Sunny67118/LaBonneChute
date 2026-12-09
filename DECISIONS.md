@@ -76,3 +76,21 @@ Décisions prises sans validation préalable, comme demandé par le cahier des c
 - **Temps réel sans Supabase Realtime** (base Neon ou PGlite) : la version `organizations.entitlements_version` est incrémentée à chaque changement. Les onglets du même navigateur sont prévenus par `BroadcastChannel`. Les autres sessions vérifient au retour au premier plan et toutes les 30 s, puis lancent `router.refresh()`.
 - **Mode d'ajout mémorisé :** `users.last_entry_mode`. `/app/vendre/import` redirige vers l'onglet Excel de « Déclarer ».
 - **Secret de webhook sortant :** il n'est plus affiché en permanence. Il est montré une seule fois à la création, comme les clés API.
+
+### I2 — Durcissement : choix
+- **CSP :**
+  - un nonce par requête, posé par `src/proxy.ts` ; `script-src 'self' 'nonce-…' 'strict-dynamic'`, sans `unsafe-inline` ;
+  - `style-src` garde `'unsafe-inline'` : une cinquantaine d'attributs `style` (largeurs de jauges, graphiques) ne peuvent pas porter de nonce ;
+  - toutes les pages sont déjà rendues dynamiquement, donc le nonce n'a pas de coût supplémentaire.
+- **TOTP administrateur :** obligatoire, sauf en `DEMO_MODE=true`, pour ne pas bloquer `admin@demo` pendant la phase de démonstration (consigne : ne rien changer aux comptes de démo). Un bandeau le rappelle et la checklist de mise en production l'exige.
+- **Mot de passe de démo :** `demo1234` (8 caractères) reste accepté à la connexion. La règle des 12 caractères et le contrôle HIBP s'appliquent aux nouveaux mots de passe (inscription, changement).
+- **Réauthentification** (10 min) sur :
+  - le changement ou l'annulation de formule ;
+  - la création ou révocation de clé API ;
+  - l'export RGPD ;
+  - l'activation ou la désactivation du TOTP ;
+  - les actions admin destructrices : suspendre ou rejeter une organisation, libérer un paiement, arbitrer un litige, forcer une formule.
+
+  Une connexion vaut réauthentification.
+- **Page « Sécurité du compte » :** `/compte/securite`, hors de `/app`, pour qu'un administrateur sans organisation n'entre pas dans une boucle de redirection.
+- **Temps réel :** pas de Supabase Realtime (base Neon). Voir C3 pour le mécanisme retenu.

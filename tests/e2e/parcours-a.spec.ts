@@ -13,7 +13,7 @@ test("Parcours A : photo → lot publié → achat → paiement → documents �
   // 1. Le vendeur photographie sa benne et publie le lot
   const seller = await (await browser.newContext()).newPage();
   await login(seller, "vendeur@demo");
-  await seller.goto("/app/vendre/declarer");
+  await seller.goto("/app/vendre/declarer?mode=photo");
   await seller.locator('input[type="file"]').first().setInputFiles(path.join(__dirname, "fixtures/chutes.png"));
   await seller.getByRole("button", { name: "Analyser mes photos" }).click();
   await expect(seller.getByLabel("Matière")).toBeVisible({ timeout: 30_000 });
@@ -21,7 +21,7 @@ test("Parcours A : photo → lot publié → achat → paiement → documents �
   await seller.getByLabel("Nuance / essence").fill("S235 E2E");
   await seller.getByLabel("Poids estimé (kg)").fill("1000");
   await seller.getByRole("button", { name: "Continuer" }).click();
-  await seller.getByLabel("Prix (€/t)").fill("400");
+  await seller.getByRole("spinbutton", { name: "Prix (€/t)" }).fill("400");
   await seller.getByRole("button", { name: "Continuer" }).click();
   await seller.getByRole("button", { name: /Publier le lot/ }).click();
   await seller.waitForURL(/\/lots\/[0-9a-f-]{36}/);

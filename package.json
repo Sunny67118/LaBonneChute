@@ -19,7 +19,7 @@
     "create-admin": "tsx --conditions=react-server scripts/create-admin.ts",
     "scan:secrets": "node scripts/scan-secrets.mjs --staged",
     "scan:bundle": "node scripts/scan-secrets.mjs --bundle",
-    "test:security": "vitest run tests/security"
+    "test:security": "vitest run tests/security tests/integration/subscription-fees.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",

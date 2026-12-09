@@ -2,7 +2,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getDb } from "@/server/db";
-import { destroySession, requireOrg } from "@/server/auth";
+import { destroySession, hasRecentAuth, requireOrg, requireRecentAuth } from "@/server/auth";
 import { runAction, str, withOk } from "@/server/action-utils";
 import { audit } from "@/server/notify";
 import { geocode } from "@/server/public-apis";
@@ -14,6 +14,7 @@ import { generateImpactCertificate } from "@/server/impact-service";
 import { getNumber } from "@/server/settings";
 import { randomToken } from "@/server/crypto";
 import { getEntitlements } from "@/server/entitlements";
+import { assertPublicWebhookUrl } from "@/server/net-guard";
 import { BusinessError } from "@/server/transactions";
 import type { PlanCode } from "@/lib/pricing";
 import { cookies } from "next/headers";
@@ -126,6 +127,7 @@ export async function connectStripeAction() {
 
 export async function changePlanAction(fd: FormData) {
   const ctx = await requireOrg();
+  requireRecentAuth(ctx, "/app/abonnement");
   await runAction("/app/abonnement", async () => {
     if (ctx.role !== "owner") throw new BusinessError("Seul le propriétaire peut changer de formule.");
     const plan = str(fd, "plan") as PlanCode;
@@ -146,6 +148,7 @@ export async function changePlanAction(fd: FormData) {
 
 export async function cancelDowngradeAction() {
   const ctx = await requireOrg();
+  requireRecentAuth(ctx, "/app/abonnement");
   await runAction("/app/abonnement", async () => {
     if (ctx.role !== "owner") throw new BusinessError("Seul le propriétaire peut changer de formule.");
     await cancelPendingDowngrade(ctx.org, ctx.user.id);
@@ -155,8 +158,9 @@ export async function cancelDowngradeAction() {
 }
 
 /** Changement de formule « en contexte » (tiroir) : pas de redirection, l'appelant rafraîchit la page. */
-export async function inlineChangePlanAction(_prev: { ok: boolean; message: string; url?: string } | null, fd: FormData) {
+export async function inlineChangePlanAction(_prev: { ok: boolean; message: string; url?: string; reauth?: boolean } | null, fd: FormData) {
   const ctx = await requireOrg();
+  if (!hasRecentAuth(ctx)) return { ok: false, reauth: true, message: "Confirmez votre identité pour changer de formule." };
   try {
     if (ctx.role !== "owner") throw new BusinessError("Seul le propriétaire peut changer de formule.");
     const plan = str(fd, "plan") as PlanCode;
@@ -193,6 +197,7 @@ function backTo(fd: FormData) {
 
 export async function createApiKeyAction(fd: FormData) {
   const ctx = await requireOrg();
+  requireRecentAuth(ctx, backTo(fd));
   await runAction(backTo(fd), async () => {
     if (!(await getEntitlements(ctx.org)).canApiErp) throw new BusinessError("L'API est incluse dans la formule Connecté.");
     const key = await createApiKey(ctx.org.id, str(fd, "name") || "Clé API");
@@ -205,6 +210,7 @@ export async function createApiKeyAction(fd: FormData) {
 
 export async function revokeApiKeyAction(fd: FormData) {
   const ctx = await requireOrg();
+  requireRecentAuth(ctx, backTo(fd));
   await revokeApiKey(ctx.org.id, str(fd, "id"));
   await audit("api_key.revoke", { userId: ctx.user.id, orgId: ctx.org.id, targetId: str(fd, "id") });
   redirect(withOk(backTo(fd), "Clé révoquée."));
@@ -214,7 +220,12 @@ export async function createWebhookAction(fd: FormData) {
   const ctx = await requireOrg();
   await runAction(backTo(fd), async () => {
     if (!(await getEntitlements(ctx.org)).canUseWebhooks) throw new BusinessError("Les webhooks sont inclus dans la formule Connecté.");
-    const url = z.string().url("URL invalide").refine((u) => u.startsWith("https://") || process.env.NODE_ENV !== "production", "HTTPS obligatoire").parse(str(fd, "url"));
+    const url = z.string().url("URL invalide").max(500).parse(str(fd, "url"));
+    try {
+      await assertPublicWebhookUrl(url);
+    } catch (e) {
+      throw new BusinessError(`Webhook refusé : ${e instanceof Error ? e.message : "URL invalide"}.`);
+    }
     const events = fd.getAll("events").map(String).filter((e) => ["lot.sold", "payment.released"].includes(e));
     const db = await getDb();
     const secret = `whsec_${randomToken(24)}`;
