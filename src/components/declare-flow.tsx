@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import clsx from "clsx";
+import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, Gauge, Info, Magnet, RotateCcw, Save, ScanLine, Sparkles } from "lucide-react";
 import { Alert, Badge, Button, Card, Field, Input, Select, Stepper, Textarea } from "./ui";
 import { CompareBars } from "./charts";
@@ -297,7 +298,7 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
           </Button>
           <p className="text-xs text-text-3">
             Les photos (sans métadonnées ni position GPS) et votre précision sont envoyées à un prestataire d&apos;analyse (Google Gemini) pour pré-remplir
-            l&apos;annonce ; jamais votre nom, SIRET ou adresse. <a className="underline" href="/legal/confidentialite">En savoir plus</a>
+            l&apos;annonce ; jamais votre nom, SIRET ou adresse. <Link className="underline" href="/legal/confidentialite">En savoir plus</Link>
           </p>
         </Card>
       </section>
