@@ -1,6 +1,6 @@
 import type { Db, Queryable } from "./db";
 import bcrypt from "bcryptjs";
-import { DEFAULT_SETTINGS } from "./settings";
+import { DEFAULT_SETTINGS, getFeeRates } from "./settings";
 import { LEGAL_TEXTS } from "./legal-texts";
 import { createLot } from "./lots";
 import { generateTransactionDocuments } from "./documents";
@@ -279,7 +279,7 @@ export async function seed(db: Db | Queryable) {
     const plan = sellerOrg.plan !== "essentiel" && sellerOrg.subscription_status === "active" ? sellerOrg.plan : "essentiel";
     const logistics = stage === "livre" || i === 2 ? "livraison" : "enlevement";
     const delivery = logistics === "livraison" ? 9800 : 0;
-    const fees = computeFees(Number(lot.total_price_cents), { buyerFeeRate: 0.06, sellerCommissionRate: plan === "essentiel" ? 0.06 : 0, paymentFeeRate: 0.01 }, delivery);
+    const fees = computeFees(Number(lot.total_price_cents), await getFeeRates(plan as "essentiel" | "volume" | "connecte", q), delivery);
     const daysAgo = 3 + i * 4;
     const paid = stage !== "en_attente_paiement";
     const actual = stage === "libere" ? Math.round(Number(lot.estimated_weight_kg) * (0.92 + rnd() * 0.12)) : null;

@@ -1,36 +1,106 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# La Bonne Chute
 
-## Getting Started
+Place de marché locale des **chutes de production industrielles** (acier, inox, aluminium, bois, plastique…) en Alsace : une usine photographie sa benne, la chute est mise en vente en 30 secondes, une PME à moins de 50 km l'achète en paiement sécurisé, les documents sont générés automatiquement.
 
-First, run the development server:
+> Projet étudiant — tarifs, prix de référence, modèles juridiques et facteurs d'émission **à valider** (voir [LIMITES.md](LIMITES.md)). La Bonne Chute n'est ni entrepôt, ni transporteur, ni banque.
+
+Nom de code interne : ReFlux.
+
+## Démarrer en 5 commandes
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone <url-du-depot> la-bonne-chute && cd la-bonne-chute
+npm install
+cp .env.example .env          # aucune clé n'est obligatoire en local
+npm run db:migrate && npm run db:seed
+npm run dev                   # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Comptes de démonstration (mot de passe `demo1234`, environnement de démo uniquement) :
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Compte | Rôle |
+|---|---|
+| `vendeur@demo` | Métallerie Kléber (démo), Strasbourg — vend ses chutes |
+| `acheteur@demo` | Atelier Fabrik'Est (démo), Haguenau (~30 km) — achète |
+| `admin@demo` | Équipe La Bonne Chute — back-office `/admin` |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+La base locale est **PGlite** (Postgres embarqué, fichier `.data/pglite`) : rien à installer. Avec PGlite, les migrations et les données de démo s'appliquent aussi automatiquement au premier démarrage. Pour repartir de zéro : arrêter `npm run dev`, puis `npm run db:reset`.
 
-## Learn More
+Guide de démo de 3 minutes : [docs/DEMO.md](docs/DEMO.md).
 
-To learn more about Next.js, take a look at the following resources:
+## Modes dégradés (sans clés)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Chaque service externe est facultatif ; l'état réel est affiché sur `/statut`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Service | Sans clé | Avec clé |
+|---|---|---|
+| Base de données | PGlite local | Postgres / Supabase (`DATABASE_URL`) |
+| Stockage photos et PDF | Disque local `.data/storage` | Supabase Storage (bucket privé) |
+| Paiement | Bouton « Confirmer le paiement simulé » | Stripe Checkout + Connect (comptes Express) |
+| Abonnements | Changement de formule simulé | Stripe Billing + portail client |
+| Reconnaissance photo | Saisie manuelle guidée | Claude (vision), sortie validée par Zod |
+| E-mails | Console + `/admin/emails` (liens magiques lisibles) | Resend |
+| SIRET / géocodage | API publiques gouvernementales (désactivables) | idem |
+| Trackdéchets | Désactivé (facultatif pour les déchets non dangereux) | `simulation` ; `api` non implémenté |
 
-## Deploy on Vercel
+## Commandes
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| Commande | Rôle |
+|---|---|
+| `npm run dev` | Serveur de développement |
+| `npm run check` | Lint + types + tests unitaires et d'intégration |
+| `npm run test:e2e` | Parcours de bout en bout (Playwright, Chromium mobile ; `npx playwright install chromium` la première fois) |
+| `npm run db:migrate` / `db:seed` / `db:reset` | Base de données (`db:reset` : PGlite uniquement, serveur arrêté) |
+| `npm run cron` | Tâches planifiées (libération auto, expirations, relances, résumés) |
+| `npm run build && npm start` | Production locale |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Architecture
+
+- **Next.js 16 (App Router)**, TypeScript strict, Tailwind 4, composants maison dans `src/components/ui.tsx`.
+- `src/lib/` : logique pure testée (commissions, prix, géographie, impact, machine d'états).
+- `src/server/` : accès base, services métier (lots, transactions, documents PDF, matching, facturation, IA, stockage).
+- `src/app/` : pages, actions serveur (`src/app/actions`) et routes API (`src/app/api`).
+- `supabase/migrations/` : schéma SQL, **seule source de vérité**, rejoué tel quel sur PGlite et sur Supabase.
+- Tous les montants sont en **centimes**. Prix, commissions, rayon et seuils sont des données (`/admin/referentiels`), jamais du code.
+
+API publique : documentation OpenAPI sur `/api/docs` (JSON : `/api/openapi.json`), exemples dans [docs/api-examples.http](docs/api-examples.http).
+
+## Déploiement Vercel + Supabase, pas à pas
+
+1. **Supabase** : créer un projet (région UE).
+   - SQL Editor → exécuter dans l'ordre `supabase/migrations/0001_init.sql` puis `0002_rls.sql` (ou `npm run db:migrate` avec `DATABASE_URL` renseigné).
+   - Facultatif : `supabase/optional/postgis.sql` pour des index géographiques PostGIS.
+   - Storage → créer un bucket **privé** `lbc-private`.
+   - Récupérer la chaîne de connexion *pooler* (port 6543), l'URL du projet et la clé `service_role`.
+2. **Vercel** : importer le dépôt, framework Next.js. Variables d'environnement :
+   - `APP_SECRET` (32+ caractères aléatoires : `openssl rand -hex 32`), `NEXT_PUBLIC_APP_URL` (URL de production).
+   - `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET`.
+   - `CRON_SECRET` : Vercel Cron appelle `/api/cron` chaque jour (`vercel.json`).
+   - Facultatif : `STRIPE_*`, `ANTHROPIC_API_KEY`, `RESEND_API_KEY` + `EMAIL_FROM`, `TRACKDECHETS_MODE`.
+   - Ne **pas** définir `DEMO_MODE` en production réelle et ne pas y lancer `db:seed` (comptes de démo).
+3. **Premier administrateur** : s'inscrire, puis `update users set is_admin = true where email = '…';` dans Supabase.
+4. **Stripe** :
+   - Activer Connect (comptes Express, France).
+   - Créer les produits/prix récurrents Volume et Connecté, puis coller leurs ID `price_…` dans `/admin/referentiels`.
+   - Webhooks → endpoint `https://<domaine>/api/stripe/webhook`, événements : `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, `account.updated`, `customer.subscription.updated`, `customer.subscription.deleted`. Copier le secret de signature dans `STRIPE_WEBHOOK_SECRET`.
+   - En local : `stripe listen --forward-to localhost:3000/api/stripe/webhook`.
+5. **Claude (reconnaissance photo)** : en local, `ant auth login` (connexion par navigateur à un compte Claude Console) ou `ANTHROPIC_API_KEY` ; en production, `ANTHROPIC_API_KEY`. Modèle par défaut `claude-opus-5-5`, modifiable par `ANTHROPIC_MODEL`.
+6. **Resend** : vérifier le domaine d'envoi, renseigner `RESEND_API_KEY` et `EMAIL_FROM`.
+
+## Sécurité
+
+- Les secrets passent uniquement par des variables d'environnement ; seul `.env.example` est versionné.
+- RLS est active sur toutes les tables ; les rôles `anon` et `authenticated` n'ont aucun accès direct. Tout passe par le serveur, qui contrôle l'organisation de chaque requête (voir [DECISIONS.md](DECISIONS.md)).
+- Mots de passe hachés (bcrypt) et sessions stockées hachées (SHA-256).
+- Contrôle d'origine (CSRF) sur les routes API et en-têtes de sécurité (dont une CSP).
+- Limitation de débit, type des fichiers vérifié sur leur contenu et fichiers servis par URL signée à durée limitée.
+- Clés API hachées et webhooks sortants signés (HMAC).
+- Aucune donnée de carte ne transite par nos serveurs : le paiement se fait sur Stripe Checkout.
+
+## Documentation
+
+- [DECISIONS.md](DECISIONS.md) : hypothèses et choix techniques.
+- [LIMITES.md](LIMITES.md) : ce qui reste à valider, ce qui est simulé.
+- [ROADMAP.md](ROADMAP.md) : phases suivantes.
+- [ETAT.md](ETAT.md) : état d'avancement pour reprendre le travail.
+- [docs/DEMO.md](docs/DEMO.md) : guide de démo de 3 minutes.

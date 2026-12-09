@@ -1,0 +1,21 @@
+# Démo de 3 minutes — parcours A
+
+**Préparation (avant le pitch)**
+1. Lancer l'application et repartir d'une base propre : `npm run db:reset` (serveur arrêté), puis `npm run dev`.
+2. Ouvrir deux fenêtres : une **normale** (vendeur) et une **privée** (acheteur). Le mode mobile du navigateur (F12, iPhone/Pixel) rend mieux.
+3. Avoir une photo de chutes métalliques sur le poste (ou le téléphone).
+
+| Temps | Écran | Ce que vous faites | Ce que vous dites |
+|---|---|---|---|
+| 0:00 | Accueil `/` | Faire défiler jusqu'au simulateur (20 t d'acier par an par défaut). | « Une usine alsacienne cède ses chutes d'acier au ferrailleur à 110–190 €/t. Revendues 300 à 600 €/t à une PME voisine, 20 t par an rapportent 3 440 à 7 480 € de plus, commission déduite. » |
+| 0:25 | Fenêtre vendeur `/connexion` | `vendeur@demo` / `demo1234`. | « Métallerie Kléber, Strasbourg — entreprise fictive. » |
+| 0:35 | `/declarer` | Ajouter la photo, puis **Analyser mes photos**. | « L'opérateur photographie la benne. L'IA propose matière, forme et poids ; sans clé, c'est un formulaire guidé. » |
+| 0:55 | Formulaire | Vérifier matière = Acier et poids = 1 000 kg. Montrer le prix suggéré (50 % du neuf) et l'alerte si le prix est trop bas. **Publier le lot.** | « Le prix est conseillé à partir de références modifiables. Les acheteurs à moins de 50 km sont alertés immédiatement. » |
+| 1:15 | Fenêtre acheteur `/connexion` | `acheteur@demo` / `demo1234`, puis `/catalogue` en vue carte, puis ouvrir le lot. | « Atelier Fabrik'Est, Haguenau, à 30 km. Il voit la distance, pas l'adresse exacte : elle n'apparaît qu'après paiement. » |
+| 1:40 | Fiche du lot | Choisir l'enlèvement, puis **Acheter** et **Confirmer le paiement simulé**. | « 1 000 € de lot : l'acheteur paie 1 060 €. Le paiement est bloqué chez Stripe jusqu'à la réception. Le vendeur Essentiel touche 940 € ; un vendeur abonné toucherait 1 000 €. » |
+| 2:05 | `/achats/…` | Ouvrir le **certificat de cession** et la **facture** (PDF). | « Tous les documents sont générés en un clic, et le registre des déchets est tenu automatiquement. » |
+| 2:25 | `/achats/…` | Saisir le poids pesé (ex. 980 kg), puis **Matière reçue et conforme**. | « La pesée fait foi. Le certificat est régénéré au poids réel et le vendeur est payé. » |
+| 2:40 | Vendeur `/impact` | Montrer les tonnes détournées et la mention « CO2 non calculé ». | « Pas de chiffre CO2 sans facteur ADEME sourcé : c'est un relevé d'impact honnête, aligné ODD 12. » |
+| 2:50 | `/admin` (`admin@demo`) | KPI et carte de densité. | « Le back-office pilote le matching, les prix, les litiges et l'ouverture de nouvelles régions. » |
+
+**Si quelque chose bloque** : les e-mails (liens magiques, alertes) sont lisibles dans `/admin/emails`. L'état de chaque service est sur `/statut`.

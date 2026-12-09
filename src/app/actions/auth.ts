@@ -68,7 +68,7 @@ export async function switchOrgAction(fd: FormData) {
   const ctx = await requireUser();
   const id = str(fd, "orgId");
   if (ctx.orgs.some((o) => o.id === id)) await setActiveOrg(id);
-  redirect("/tableau-de-bord");
+  redirect(str(fd, "next") === "/declarer" ? "/declarer" : "/tableau-de-bord");
 }
 
 const SignupSchema = z.object({

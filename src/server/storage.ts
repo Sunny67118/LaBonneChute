@@ -5,13 +5,13 @@ import { hmac, randomToken, safeEqual } from "./crypto";
 
 /**
  * Stockage de fichiers privés (photos, PDF).
- * - SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY → Supabase Storage (bucket privé SUPABASE_BUCKET, défaut "private").
+ * - SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY → Supabase Storage (bucket privé SUPABASE_BUCKET, défaut "lbc-private").
  * - sinon → disque local (.data/storage). Accès toujours via URL signée à durée limitée.
  */
 
 const LOCAL_ROOT = process.env.STORAGE_DIR ?? path.join(process.cwd(), ".data", "storage");
 const isSupabaseStorage = () => Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
-const bucket = () => process.env.SUPABASE_BUCKET ?? "private";
+const bucket = () => process.env.SUPABASE_BUCKET || "lbc-private";
 
 export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
 export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
@@ -53,7 +53,7 @@ export async function getFile(key: string): Promise<Buffer> {
     if (!res.ok) throw new Error("Fichier introuvable");
     return Buffer.from(await res.arrayBuffer());
   }
-  return readFile(path.join(LOCAL_ROOT, key));
+  return readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ LOCAL_ROOT, key));
 }
 
 /** URL signée (HMAC) valable `ttlSeconds`, servie par /api/files. */

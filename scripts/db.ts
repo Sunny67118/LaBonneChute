@@ -4,6 +4,7 @@
  *   npm run db:seed      → insère les données de démonstration (base vide)
  *   npm run db:reset     → (PGlite local uniquement) efface .data/ puis migre + seed
  */
+import "./env";
 import { rmSync } from "node:fs";
 import { getDb, migrate } from "../src/server/db";
 import { seed } from "../src/server/seed";
