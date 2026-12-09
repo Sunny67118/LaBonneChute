@@ -528,3 +528,13 @@ h3,
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* Variantes du logo selon le thème (voir components/shell/logo.tsx). */
+.brand-light { display: none; }
+.brand-dark { display: inline-block; }
+[data-theme="light"] .brand-light { display: inline-block; }
+[data-theme="light"] .brand-dark { display: none; }
+@media (prefers-color-scheme: light) {
+  [data-theme="system"] .brand-light { display: inline-block; }
+  [data-theme="system"] .brand-dark { display: none; }
+}

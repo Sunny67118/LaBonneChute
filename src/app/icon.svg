@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="La Bonne Chute">
-  <rect width="64" height="64" rx="14" fill="#24292f"/>
-  <path d="M14 44h36" stroke="#8b949e" stroke-width="4" stroke-linecap="round"/>
-  <rect x="16" y="30" width="14" height="10" rx="2" fill="#adb5bd"/>
-  <rect x="33" y="24" width="15" height="16" rx="2" fill="#1f8a4c"/>
-  <path d="M40 12v10m0 0-4-4m4 4 4-4" stroke="#e8590c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-</svg>

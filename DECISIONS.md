@@ -94,3 +94,10 @@ Décisions prises sans validation préalable, comme demandé par le cahier des c
   Une connexion vaut réauthentification.
 - **Page « Sécurité du compte » :** `/compte/securite`, hors de `/app`, pour qu'un administrateur sans organisation n'entre pas dans une boucle de redirection.
 - **Temps réel :** pas de Supabase Realtime (base Neon). Voir C3 pour le mécanisme retenu.
+
+## D — Logo officiel partout (complément n°2)
+- Source unique : `public/brand` (fichiers fournis). Tous les dérivés (icônes PWA 192/512/maskable, apple-touch, favicon, image Open Graph/Twitter 1200×630, bannière e-mail 480 px, logo PDF embarqué en base64) sont produits par `scripts/brand-assets.mjs` avec sharp — redimensionnement « contain », jamais d'étirement.
+- Variante blanche : `logo_la_bonne_chute_white.svg` est le même tracé que le logo noir, seul `fill` passe de #000 à #fff (pas de recoloration arbitraire : c'est l'inversion attendue pour fond sombre). Les icônes réutilisent ce tracé blanc sur fond noir, ce qui reproduit la tuile officielle sans liseré d'anticrénelage.
+- Choix de variante en CSS (`.brand-light` / `.brand-dark` selon `data-theme`, y compris « system » via `prefers-color-scheme`) : aucun scintillement, aucun JS.
+- E-mails : image hébergée (`/brand/email-banner.png`, URL absolue) — les clients mail bloquent souvent les SVG et les data-URI. PDF : PNG embarqué, pas d'appel réseau.
+- `/design/marque` : page interne non indexée qui rappelle les règles (zone de protection, taille minimale, interdits).

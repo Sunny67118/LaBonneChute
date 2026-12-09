@@ -54,7 +54,7 @@ export function emailLayout(title: string, body: string, link?: string) {
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
   return `<!doctype html><html lang="fr"><body style="font-family:Arial,sans-serif;background:#f4f5f6;padding:24px">
   <div style="max-width:560px;margin:auto;background:#fff;border-radius:12px;padding:24px;border-top:6px solid #1f8a4c">
-    <p style="font-weight:bold;color:#24292f;margin:0 0 4px">La Bonne Chute</p>
+    <p style="margin:0 0 12px"><img src="${appUrl()}/brand/email-banner.png" width="200" alt="La Bonne Chute" style="display:block;width:200px;height:auto;border:0"></p>
     <h1 style="font-size:20px;color:#24292f">${esc(title)}</h1>
     <p style="color:#444;line-height:1.5">${esc(body).replace(/\n/g, "<br>")}</p>
     ${link ? `<p><a href="${appUrl()}${link}" style="display:inline-block;background:#e8590c;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold">Ouvrir dans l'application</a></p>` : ""}

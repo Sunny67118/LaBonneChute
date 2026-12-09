@@ -14,6 +14,11 @@ export const metadata: Metadata = {
   title: { default: "La Bonne Chute — Vos chutes valent plus", template: "%s · La Bonne Chute" },
   description: "Vendez vos chutes de production propres à un industriel voisin (moins de 50 km), plus cher qu'au recycleur, sans paperasse.",
   manifest: "/manifest.webmanifest",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"),
+  applicationName: "La Bonne Chute",
+  appleWebApp: { capable: true, title: "La Bonne Chute", statusBarStyle: "black" },
+  openGraph: { type: "website", locale: "fr_FR", siteName: "La Bonne Chute" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = { themeColor: "#0e1114", width: "device-width", initialScale: 1 };
