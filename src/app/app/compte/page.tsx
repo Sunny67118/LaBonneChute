@@ -1,4 +1,4 @@
-import QRCode from "qrcode";
+import { canonicalUrl, qrSvg as makeQr } from "@/server/qr";
 import { cookies } from "next/headers";
 import clsx from "clsx";
 import { BadgeCheck, CreditCard, Download, MapPin, Palette, Printer, ShoppingCart, Store, Trash2, Users } from "lucide-react";
@@ -7,7 +7,7 @@ import { requireOrg } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { isStripeEnabled } from "@/server/stripe";
 import { Alert, Badge, Button, ButtonLink, Card, Field, Flash, Input, PageHeader } from "@/components/ui";
-import { connectStripeAction, deleteAccountAction, inviteMemberAction, regenerateQrAction, updateOrgAction } from "@/app/actions/misc";
+import { connectStripeAction, deleteAccountAction, inviteMemberAction, updateOrgAction } from "@/app/actions/misc";
 
 export const metadata = { title: "Compte et organisation" };
 
@@ -17,11 +17,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const org = ctx.org;
   const db = await getDb();
   const members = await db.query<{ email: string; full_name: string | null; role: string }>("select u.email, u.full_name, m.role from memberships m join users u on u.id = m.user_id where m.organization_id = $1", [org.id]);
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const qrUrl = `${appUrl}/declarer/qr/${org.qr_token}`;
   const themeCookie = (await cookies()).get("lbc_theme")?.value;
   const theme = themeCookie === "light" || themeCookie === "system" ? themeCookie : "dark";
-  const qrSvg = org.qr_token ? await QRCode.toString(qrUrl, { type: "svg", margin: 1, width: 180 }) : null;
+  const qrSvg = await makeQr(canonicalUrl("/app/vendre/declarer"), 180);
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="lg:col-span-2"><PageHeader eyebrow="Commun" title="Compte et organisation" subtitle={org.name} /><Flash sp={sp} />{sp.connect === "simule" && <Alert tone="green">Compte de paiement activé (simulation sans Stripe).</Alert>}</div>
@@ -67,12 +65,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         {org.can_sell && qrSvg && (
           <Card>
             <h2 className="mb-2 font-display font-semibold">QR code de l&apos;atelier</h2>
-            <p className="mb-3 text-sm text-text-2">Imprimez-le et collez-le près de la benne : un scan ouvre directement la déclaration pour cet atelier.</p>
+            <p className="mb-3 text-sm text-text-2">Imprimez-le et collez-le près de la benne : un scan ouvre la page « Déclarer » ; chacun se connecte avec son propre compte (le QR ne contient aucun accès).</p>
             <div className="flex flex-wrap items-center gap-4">
               <div className="rounded-lg bg-white p-2" dangerouslySetInnerHTML={{ __html: qrSvg }} />
               <div className="flex flex-col gap-2">
                 <ButtonLink href={`/app/vendre/qr`} variant="secondary" target="_blank"><Printer aria-hidden className="h-4 w-4" /> Version imprimable</ButtonLink>
-                <form action={regenerateQrAction}><Button variant="ghost">Régénérer</Button></form>
               </div>
             </div>
           </Card>

@@ -112,14 +112,6 @@ export async function inviteMemberAction(fd: FormData) {
   });
 }
 
-export async function regenerateQrAction() {
-  const ctx = await requireOrg();
-  const db = await getDb();
-  await db.query("update organizations set qr_token = $2 where id = $1", [ctx.org.id, randomToken(12)]);
-  await audit("org.qr_regenerate", { userId: ctx.user.id, orgId: ctx.org.id });
-  redirect("/app/compte?ok=" + encodeURIComponent("Nouveau QR code généré (l'ancien ne fonctionne plus)."));
-}
-
 export async function connectStripeAction() {
   const ctx = await requireOrg();
   await runAction("/app/compte", async () => (await connectOnboardingUrl(ctx.org, ctx.user.id)).url);

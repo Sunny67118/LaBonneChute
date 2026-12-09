@@ -122,3 +122,10 @@ Décisions prises sans validation préalable, comme demandé par le cahier des c
 - **Sélection des photos** : au plus 6, en écartant d'abord les photos signalées sombres ou floues, ordre du vendeur conservé.
 - **Limites** par organisation (jour, mois) et globales, comptées sur le journal `ai_calls` (les réponses du cache et les tests admin ne comptent pas).
 - **Délai global de 25 s** partagé entre tentatives et modèle de repli ; au-delà, pas d'enchaînement sur un autre fournisseur (l'utilisateur attendrait trop).
+
+## G — QR « Ouvrir sur mon téléphone » (complément n°2)
+- QR généré côté serveur (`qrcode`, aucun service tiers), correction H, marge de 4 modules, logo central à 16 % (testé : décodage identique avec et sans logo).
+- URL = accueil canonique dérivée de `NEXT_PUBLIC_APP_URL`, forcée en HTTPS, sans paramètre ni fragment.
+- Encart visible uniquement sur grand écran (`lg:`), inutile sur un téléphone.
+- **QR d'atelier sans jeton** : l'ancien QR imprimable contenait `qr_token` et révélait le nom de l'atelier à quiconque le scannait. Il pointe désormais vers `/app/vendre/declarer` (connexion obligatoire, chacun avec son compte) ; les anciens QR imprimés redirigent au même endroit sans lire le jeton. Le bouton « Régénérer » est supprimé. La colonne `qr_token` reste en base (inutilisée) pour ne pas casser les migrations.
+- PWA : manifest avec icônes 192/512/maskable ; aide à l'installation sur mobile (bouton natif Android, explication en 2 étapes pour Safari iOS, masquable).

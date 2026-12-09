@@ -10,6 +10,8 @@ import { MaterialArt } from "@/components/material-art";
 import { CountUp } from "@/components/count-up";
 import { SavingsSimulator } from "@/components/savings-simulator";
 import { Story } from "@/components/landing/story";
+import { OpenOnPhone } from "@/components/landing/open-on-phone";
+import { InstallHint } from "@/components/install-hint";
 import { compareWithRecycler } from "@/lib/pricing";
 import { eur } from "@/lib/format";
 
@@ -98,6 +100,10 @@ export default async function Home() {
               ))}
             </div>
           </div>
+        </div>
+        <div className="relative mx-auto max-w-7xl px-6 pb-10">
+          <OpenOnPhone />
+          <InstallHint />
         </div>
       </section>
 
