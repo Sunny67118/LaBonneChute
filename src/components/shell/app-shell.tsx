@@ -14,6 +14,7 @@ import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import clsx from "clsx";
 import { ArrowLeftRight, Bell, BellRing, Boxes, Building2, Camera, ChevronDown, CreditCard, FileSpreadsheet, FileText, HandCoins, Heart, KeyRound, LayoutDashboard, Leaf, LifeBuoy, LogOut, MessagesSquare, MonitorSmartphone, Plus, QrCode, Search, Shield, ShoppingBag } from "lucide-react";
 import { Logo } from "./logo";
+import { ThemePicker } from "./theme-picker";
 import { duration, ease, spring, staggerDelay } from "@/lib/motion";
 import { logoutAction, logoutEverywhereAction, switchOrgAction } from "@/app/actions/auth";
 import { activateSideAction } from "@/app/actions/ui";
@@ -34,6 +35,7 @@ export interface ShellProps {
   unread: number;
   unreadMessages: number;
   defaultMode: Mode;
+  theme: "system" | "dark" | "light";
   children: React.ReactNode;
 }
 
@@ -311,6 +313,10 @@ function ProfileMenu(p: ShellProps) {
         <div className="px-3 py-2">
           <p className="text-sm font-semibold">{p.userName || p.email}</p>
           <p className="truncate text-xs text-text-2">{p.email}</p>
+        </div>
+        <div className="px-3 pb-2">
+          <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-text-3">Thème</p>
+          <ThemePicker initial={p.theme} />
         </div>
         <MenuLink href="/app/compte" icon={Building2}>Compte et organisation</MenuLink>
         <MenuLink href="/app/abonnement" icon={CreditCard}>Abonnement</MenuLink>

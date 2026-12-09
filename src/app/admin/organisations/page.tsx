@@ -1,7 +1,7 @@
 import { getDb } from "@/server/db";
 import { Badge, Button, Flash, PageHeader, Table } from "@/components/ui";
 import { dateFr } from "@/lib/format";
-import { adminOrgAction } from "@/app/actions/admin";
+import { adminForcePlanAction, adminOrgAction } from "@/app/actions/admin";
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
@@ -32,6 +32,20 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             {o.verification_status !== "rejected" && o.verification_status !== "verified" && btn(o.id, "reject", "Refuser", "ghost")}
             {o.status === "active" ? btn(o.id, "suspend", "Suspendre", "danger") : btn(o.id, "reactivate", "Réactiver")}
             {o.can_sell && <a className="text-xs underline" href={`/api/registre?org=${o.id}&format=pdf`}>Registre</a>}
+            <details className="w-full">
+              <summary className="cursor-pointer text-xs underline">Changer la formule</summary>
+              <form action={adminForcePlanAction} className="mt-2 flex flex-col gap-1.5 text-xs">
+                <input type="hidden" name="id" value={o.id} />
+                <select name="plan" defaultValue={o.plan} aria-label="Formule" className="min-h-8 rounded border border-line bg-bg-1 px-2">
+                  <option value="essentiel">Essentiel</option>
+                  <option value="volume">Volume</option>
+                  <option value="connecte">Connecté</option>
+                </select>
+                <input name="trial_days" type="number" min={0} max={90} placeholder="Jours d'essai (facultatif)" aria-label="Jours d'essai" className="min-h-8 rounded border border-line bg-bg-1 px-2" />
+                <input name="reason" required minLength={3} placeholder="Motif (journalisé)" aria-label="Motif" className="min-h-8 rounded border border-line bg-bg-1 px-2" />
+                <Button variant="secondary" className="min-h-8 px-2 py-1 text-xs">Appliquer (réauthentification)</Button>
+              </form>
+            </details>
           </div>,
         ])}
       />

@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import { defaultMode, requireOrg } from "@/server/auth";
 import { getDb } from "@/server/db";
@@ -32,6 +33,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       unread={notif?.n ?? 0}
       unreadMessages={msg?.n ?? 0}
       defaultMode={defaultMode(ctx.user, ctx.org)}
+      theme={themeOf((await cookies()).get("lbc_theme")?.value)}
     >
       <EntitlementsWatcher version={ctx.org.entitlements_version ?? 0} />
       {ent.inGrace && (
@@ -44,3 +46,5 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     </AppShell>
   );
 }
+
+const themeOf = (v?: string) => (v === "light" || v === "system" ? v : "dark");

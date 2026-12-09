@@ -112,7 +112,12 @@ export async function createSession(userId: string, opts: { mfaPending?: boolean
     path: "/",
     expires,
   });
+  // Thème mémorisé en base : appliqué dès la page suivante, sur cet appareil aussi (pas de scintillement : rendu serveur).
+  const pref = await db.one<{ theme: string }>("select theme from users where id = $1", [userId]);
+  if (pref?.theme) jar.set(THEME_COOKIE, pref.theme, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax" });
 }
+
+export const THEME_COOKIE = "lbc_theme";
 
 /** Session en attente du code TOTP (page /connexion/2fa). */
 export async function getPendingMfa(): Promise<{ sessionId: string; userId: string; email: string } | null> {

@@ -1,7 +1,7 @@
 "use server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { requireOrg } from "@/server/auth";
+import { getCtx, requireOrg } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { audit } from "@/server/notify";
 import { str } from "@/server/action-utils";
@@ -18,10 +18,20 @@ export async function activateSideAction(fd: FormData) {
 }
 
 /** Thème d'affichage : Système / Sombre / Clair (cookie, aucune donnée personnelle). */
+export type ThemePref = "system" | "dark" | "light";
+const asTheme = (v: unknown): ThemePref => (v === "light" || v === "system" ? v : "dark");
+
+/** Thème : un seul réglage par utilisateur (base) + cookie (rendu serveur sans scintillement). */
+export async function saveThemeAction(theme: ThemePref): Promise<ThemePref> {
+  const t = asTheme(theme);
+  (await cookies()).set("lbc_theme", t, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax", httpOnly: false });
+  const ctx = await getCtx();
+  if (ctx) await (await getDb()).query("update users set theme = $2 where id = $1", [ctx.user.id, t]);
+  return t;
+}
+
 export async function setThemeAction(fd: FormData) {
-  const v = str(fd, "theme");
-  const theme = v === "light" || v === "system" ? v : "dark";
-  (await cookies()).set("lbc_theme", theme, { path: "/", maxAge: 60 * 60 * 24 * 365, sameSite: "lax", httpOnly: false });
+  await saveThemeAction(asTheme(str(fd, "theme")));
   redirect("/app/compte?ok=" + encodeURIComponent("Thème enregistré."));
 }
 
