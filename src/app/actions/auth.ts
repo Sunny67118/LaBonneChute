@@ -138,6 +138,8 @@ export async function signupAction(fd: FormData) {
     ]);
     await createSession(user!.id);
     const r = await createOrganization(user!.id, fd);
+    // Espace d'arrivée : celui choisi à l'inscription (vente prioritaire pour « les deux »).
+    await db.query("update users set last_mode = $2 where id = $1", [user!.id, fd.get("can_sell") === "on" ? "sell" : "buy"]);
     return r.geocoded ? "/onboarding?etape=pret" : "/app/compte?erreur=" + encodeURIComponent("Adresse non trouvée : corrigez-la pour activer la mise en relation locale.");
   });
 }

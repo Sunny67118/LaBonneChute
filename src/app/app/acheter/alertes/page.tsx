@@ -21,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_1fr]">
       <div>
-        <PageHeader title="Mes alertes" subtitle="Matière + zone : vous êtes prévenu par e-mail et dans l'application." />
+        <PageHeader eyebrow="Acheter" title="Mes alertes" subtitle="Matière + zone : vous êtes prévenu par e-mail et dans l'application." />
         <Flash sp={sp} />
         <Card>
           <form action={createAlertAction} className="grid gap-3 sm:grid-cols-2">
