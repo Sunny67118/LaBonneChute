@@ -10,7 +10,7 @@ import { hmac, randomToken, safeEqual } from "./crypto";
  */
 
 const LOCAL_ROOT = process.env.STORAGE_DIR ?? path.join(process.cwd(), ".data", "storage");
-const useSupabase = () => Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+const isSupabaseStorage = () => Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 const bucket = () => process.env.SUPABASE_BUCKET ?? "private";
 
 export const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"];
@@ -29,7 +29,7 @@ export function sniffMime(buf: Buffer): string | null {
 
 export async function putFile(prefix: string, buf: Buffer, ext: string, contentType: string): Promise<string> {
   const key = `${prefix}/${Date.now()}-${randomToken(8)}.${ext}`;
-  if (useSupabase()) {
+  if (isSupabaseStorage()) {
     const res = await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${bucket()}/${key}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`, "Content-Type": contentType },
@@ -46,7 +46,7 @@ export async function putFile(prefix: string, buf: Buffer, ext: string, contentT
 
 export async function getFile(key: string): Promise<Buffer> {
   if (key.includes("..")) throw new Error("Chemin invalide");
-  if (useSupabase()) {
+  if (isSupabaseStorage()) {
     const res = await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/${bucket()}/${key}`, {
       headers: { Authorization: `Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}` },
     });

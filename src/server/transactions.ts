@@ -6,6 +6,7 @@ import { getCarrierProvider } from "./carriers";
 import { generateTransactionDocuments, regenerateCessionWithActualWeight } from "./documents";
 import { audit, notify } from "./notify";
 import { emitWebhook } from "./webhooks-out";
+import { declareTransaction } from "./trackdechets";
 import { appUrl, getStripe } from "./stripe";
 import { log } from "./log";
 import { computeFees } from "@/lib/pricing";
@@ -202,6 +203,7 @@ export async function markPaid(txId: string, opts: { paymentIntentId?: string | 
     await emitWebhook(t.seller_org_id, "lot.sold", { transaction_id: t.id, reference: t.reference, lot_id: t.lot_id, lot_price_cents: Number(t.lot_price_cents), seller_net_cents: Number(t.seller_net_cents) }).catch((e) =>
       log.warn("webhook.emit_failed", { error: String(e) }),
     );
+    await declareTransaction(t.id).catch((e) => log.warn("trackdechets.failed", { error: String(e) }));
   }
   return result;
 }

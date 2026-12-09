@@ -74,3 +74,15 @@ describe("Prix suggéré", () => {
     expect(lotTotalCents(2_500, 43_750)).toBe(109_375);
   });
 });
+
+import { maskContacts } from "@/lib/moderation";
+describe("Masquage des coordonnées avant paiement", () => {
+  it("masque e-mail, téléphone et lien", () => {
+    const r = maskContacts("Appelez-moi au 06 12 34 56 78 ou jean@atelier.fr, voir www.atelier.fr");
+    expect(r.masked).toBe(true);
+    expect(r.text).not.toMatch(/06 12|jean@|www\./);
+  });
+  it("laisse un message normal intact", () => {
+    expect(maskContacts("Les profilés font 3 m, 20 pièces.").masked).toBe(false);
+  });
+});

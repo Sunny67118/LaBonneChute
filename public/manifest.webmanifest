@@ -1,0 +1,13 @@
+{
+  "name": "La Bonne Chute",
+  "short_name": "Bonne Chute",
+  "description": "Vos chutes valent plus. La bourse locale des chutes de production.",
+  "start_url": "/tableau-de-bord",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#24292f",
+  "lang": "fr",
+  "icons": [
+    { "src": "/brand/logo_la_bonne_chute.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

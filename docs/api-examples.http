@@ -1,0 +1,45 @@
+### Collection de requêtes d'exemple (REST Client VS Code / IntelliJ HTTP Client)
+@base = http://localhost:3000/api/v1
+@key = lbc_live_remplacez_moi
+
+### Lister mes lots
+GET {{base}}/lots?limit=10
+Authorization: Bearer {{key}}
+
+### Créer et publier un lot
+POST {{base}}/lots
+Authorization: Bearer {{key}}
+Content-Type: application/json
+
+{
+  "material": "acier",
+  "form": "profilé",
+  "grade": "S235",
+  "condition": "chute_propre",
+  "estimated_weight_kg": 1200,
+  "price_per_t_eur": 420,
+  "external_ref": "ART-4521",
+  "packaging": "Palette filmée"
+}
+
+### Connecteur générique : pousser un lot de lignes (JSON)
+POST {{base}}/lots/batch?mode=valid_only
+Authorization: Bearer {{key}}
+Content-Type: application/json
+
+{ "lots": [
+  { "matiere": "acier", "forme": "tôle", "poids_kg": "800", "prix_eur_t": "400", "reference_externe": "ERP-1" },
+  { "matiere": "bois", "forme": "panneau", "poids_kg": "300", "prix_eur_t": "150", "reference_externe": "ERP-2" }
+] }
+
+### Connecteur générique : pousser un CSV
+POST {{base}}/lots/batch
+Authorization: Bearer {{key}}
+Content-Type: text/csv
+
+matiere;forme;poids_kg;prix_eur_t;reference_externe
+acier;profilé;1500;430;ERP-3
+
+### Lister mes ventes
+GET {{base}}/transactions
+Authorization: Bearer {{key}}

@@ -1,0 +1,220 @@
+"use server";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { getDb } from "@/server/db";
+import { destroySession, requireOrg } from "@/server/auth";
+import { runAction, str, withOk } from "@/server/action-utils";
+import { audit } from "@/server/notify";
+import { geocode } from "@/server/public-apis";
+import { billingPortalUrl, changePlan, connectOnboardingUrl, setRseOption } from "@/server/billing";
+import { createApiKey, revokeApiKey } from "@/server/api-keys";
+import { generateImpactCertificate } from "@/server/impact-service";
+import { getNumber } from "@/server/settings";
+import { randomToken } from "@/server/crypto";
+import { hasFeature } from "@/lib/entitlements";
+import { BusinessError } from "@/server/transactions";
+import type { PlanCode } from "@/lib/pricing";
+import { cookies } from "next/headers";
+
+export async function markAllReadAction() {
+  const ctx = await requireOrg();
+  const db = await getDb();
+  await db.query("update notifications set read_at = now() where organization_id = $1 and read_at is null", [ctx.org.id]);
+  redirect("/notifications");
+}
+
+const AlertSchema = z.object({
+  material: z.enum(["acier", "aluminium", "inox", "cuivre_laiton", "bois", "plastique", "autre"]),
+  form: z.string().trim().max(60).optional(),
+  radius_km: z.coerce.number().int().min(1).max(300),
+  min_kg: z.coerce.number().nonnegative().optional(),
+  max_kg: z.coerce.number().nonnegative().optional(),
+  max_price: z.coerce.number().nonnegative().optional(),
+  frequency: z.enum(["immediate", "daily"]),
+});
+
+export async function createAlertAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await runAction("/alertes", async () => {
+    const opt = (k: string) => str(fd, k) || undefined;
+    const a = AlertSchema.parse({ material: str(fd, "material"), form: opt("form"), radius_km: str(fd, "radius_km") || (await getNumber("match_radius_km")), min_kg: opt("min_kg"), max_kg: opt("max_kg"), max_price: opt("max_price"), frequency: str(fd, "frequency") || "immediate" });
+    let lat = ctx.org.lat;
+    let lng = ctx.org.lng;
+    const place = str(fd, "place");
+    if (place) {
+      const g = await geocode(place);
+      if (!g) throw new BusinessError("Lieu introuvable.");
+      lat = g.lat;
+      lng = g.lng;
+    }
+    if (lat == null || lng == null) throw new BusinessError("Indiquez un lieu (votre adresse n'est pas géolocalisée).");
+    const db = await getDb();
+    await db.query(
+      "insert into buyer_alerts(organization_id, material, form, lat, lng, radius_km, min_kg, max_kg, max_price_per_t_cents, frequency) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+      [ctx.org.id, a.material, a.form ?? null, lat, lng, a.radius_km, a.min_kg ?? null, a.max_kg ?? null, a.max_price != null ? Math.round(a.max_price * 100) : null, a.frequency],
+    );
+    return withOk("/alertes", "Alerte créée. Vous serez prévenu dès qu'un lot correspondant est publié.");
+  });
+}
+
+export async function toggleAlertAction(fd: FormData) {
+  const ctx = await requireOrg();
+  const db = await getDb();
+  if (str(fd, "op") === "delete") await db.query("delete from buyer_alerts where id = $1 and organization_id = $2", [str(fd, "id"), ctx.org.id]);
+  else await db.query("update buyer_alerts set active = not active, updated_at = now() where id = $1 and organization_id = $2", [str(fd, "id"), ctx.org.id]);
+  redirect("/alertes");
+}
+
+export async function updateOrgAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await runAction("/parametres", async () => {
+    if (ctx.role !== "owner") throw new BusinessError("Seul le propriétaire peut modifier l'organisation.");
+    const address = str(fd, "address");
+    const db = await getDb();
+    let geo = null;
+    if (address && address !== ctx.org.address) {
+      geo = await geocode(address);
+      if (!geo) throw new BusinessError("Adresse introuvable : vérifiez-la (numéro, rue, code postal, ville).");
+    }
+    const canSell = fd.get("can_sell") === "on";
+    const canBuy = fd.get("can_buy") === "on";
+    if (!canSell && !canBuy) throw new BusinessError("Gardez au moins un profil (vendeur ou acheteur).");
+    await db.query(
+      `update organizations set name = $2, phone = $3, email = $4, can_sell = $5, can_buy = $6,
+       address = coalesce($7, address), postal_code = coalesce($8, postal_code), city = coalesce($9, city), lat = coalesce($10, lat), lng = coalesce($11, lng), updated_at = now() where id = $1`,
+      [ctx.org.id, str(fd, "name") || ctx.org.name, str(fd, "phone") || null, str(fd, "email") || null, canSell, canBuy, geo?.label ?? null, geo?.postcode ?? null, geo?.city ?? null, geo?.lat ?? null, geo?.lng ?? null],
+    );
+    if (geo) await db.query("update lots set lat = $2, lng = $3, pickup_city = $4 where seller_org_id = $1 and status in ('brouillon','publie','expire')", [ctx.org.id, geo.lat, geo.lng, geo.city]);
+    await audit("org.update", { userId: ctx.user.id, orgId: ctx.org.id });
+    return withOk("/parametres", "Organisation mise à jour.");
+  });
+}
+
+export async function inviteMemberAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await runAction("/parametres", async () => {
+    if (ctx.role !== "owner") throw new BusinessError("Seul le propriétaire peut inviter.");
+    const email = str(fd, "email").toLowerCase();
+    if (!email.includes("@")) throw new BusinessError("E-mail invalide.");
+    const db = await getDb();
+    let u = await db.one<{ id: string }>("select id from users where email = $1", [email]);
+    if (!u) u = await db.one<{ id: string }>("insert into users(email) values ($1) returning id", [email]);
+    await db.query("insert into memberships(user_id, organization_id, role) values ($1,$2,'member') on conflict do nothing", [u!.id, ctx.org.id]);
+    const { createMagicLink } = await import("@/server/auth");
+    const { sendEmail, emailLayout } = await import("@/server/notify");
+    const token = await createMagicLink(email);
+    await sendEmail(email, `Invitation : ${ctx.org.name} sur La Bonne Chute`, emailLayout(`Vous êtes invité à rejoindre ${ctx.org.name}`, "Cliquez pour vous connecter (lien valable 20 minutes).", `/auth/lien/${token}`));
+    await audit("org.invite", { userId: ctx.user.id, orgId: ctx.org.id, details: { email } });
+    return withOk("/parametres", `Invitation envoyée à ${email}.`);
+  });
+}
+
+export async function regenerateQrAction() {
+  const ctx = await requireOrg();
+  const db = await getDb();
+  await db.query("update organizations set qr_token = $2 where id = $1", [ctx.org.id, randomToken(12)]);
+  await audit("org.qr_regenerate", { userId: ctx.user.id, orgId: ctx.org.id });
+  redirect("/parametres?ok=" + encodeURIComponent("Nouveau QR code généré (l'ancien ne fonctionne plus)."));
+}
+
+export async function connectStripeAction() {
+  const ctx = await requireOrg();
+  await runAction("/parametres", async () => (await connectOnboardingUrl(ctx.org, ctx.user.id)).url);
+}
+
+export async function changePlanAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await runAction("/abonnement", async () => {
+    if (ctx.role !== "owner") throw new BusinessError("Seul le propriétaire peut changer de formule.");
+    const plan = str(fd, "plan") as PlanCode;
+    if (!["essentiel", "volume", "connecte"].includes(plan)) throw new BusinessError("Formule inconnue.");
+    const r = await changePlan(ctx.org, plan, ctx.user.id);
+    return r.url ?? withOk("/abonnement", r.simulated ? "Formule mise à jour (simulation sans Stripe)." : "Formule mise à jour.");
+  });
+}
+
+export async function rseOptionAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await setRseOption(ctx.org, str(fd, "enabled") === "1", ctx.user.id);
+  redirect("/abonnement?ok=" + encodeURIComponent("Option certificat RSE mise à jour."));
+}
+
+export async function billingPortalAction() {
+  const ctx = await requireOrg();
+  await runAction("/abonnement", async () => {
+    const url = await billingPortalUrl(ctx.org);
+    if (!url) throw new BusinessError("Portail de facturation disponible une fois Stripe configuré et un abonnement souscrit.");
+    return url;
+  });
+}
+
+export async function createApiKeyAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await runAction("/integrations", async () => {
+    if (!hasFeature(ctx.org, "entry_api")) throw new BusinessError("L'API est incluse dans la formule Connecté.");
+    const key = await createApiKey(ctx.org.id, str(fd, "name") || "Clé API");
+    await audit("api_key.create", { userId: ctx.user.id, orgId: ctx.org.id });
+    // La clé n'est montrée qu'une fois (cookie flash de courte durée, httpOnly).
+    (await cookies()).set("lbc_new_key", key, { httpOnly: true, maxAge: 60, path: "/integrations", sameSite: "strict" });
+    return "/integrations?ok=" + encodeURIComponent("Clé créée : copiez-la maintenant, elle ne sera plus affichée.");
+  });
+}
+
+export async function revokeApiKeyAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await revokeApiKey(ctx.org.id, str(fd, "id"));
+  await audit("api_key.revoke", { userId: ctx.user.id, orgId: ctx.org.id, targetId: str(fd, "id") });
+  redirect("/integrations?ok=" + encodeURIComponent("Clé révoquée."));
+}
+
+export async function createWebhookAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await runAction("/integrations", async () => {
+    if (!hasFeature(ctx.org, "webhooks")) throw new BusinessError("Les webhooks sont inclus dans la formule Connecté.");
+    const url = z.string().url("URL invalide").refine((u) => u.startsWith("https://") || process.env.NODE_ENV !== "production", "HTTPS obligatoire").parse(str(fd, "url"));
+    const events = fd.getAll("events").map(String).filter((e) => ["lot.sold", "payment.released"].includes(e));
+    const db = await getDb();
+    await db.query("insert into webhooks(organization_id, url, secret, events) values ($1,$2,$3,$4)", [ctx.org.id, url, `whsec_${randomToken(24)}`, events.length ? events : ["lot.sold", "payment.released"]]);
+    await audit("webhook.create", { userId: ctx.user.id, orgId: ctx.org.id, details: { url } });
+    return withOk("/integrations", "Webhook ajouté.");
+  });
+}
+
+export async function deleteWebhookAction(fd: FormData) {
+  const ctx = await requireOrg();
+  const db = await getDb();
+  await db.query("delete from webhooks where id = $1 and organization_id = $2", [str(fd, "id"), ctx.org.id]);
+  redirect("/integrations");
+}
+
+export async function generateCertificateAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await runAction("/impact", async () => {
+    const from = str(fd, "from");
+    const to = str(fd, "to");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new BusinessError("Période invalide.");
+    const id = await generateImpactCertificate(ctx.org, from, to);
+    await audit("certificate.generate", { userId: ctx.user.id, orgId: ctx.org.id, targetId: id });
+    return withOk("/impact", `Certificat ${id} généré.`);
+  });
+}
+
+/** RGPD : suppression du compte utilisateur (les documents légaux de l'organisation sont conservés). */
+export async function deleteAccountAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await runAction("/parametres", async () => {
+    if (str(fd, "confirm") !== "SUPPRIMER") throw new BusinessError("Tapez SUPPRIMER pour confirmer.");
+    const db = await getDb();
+    const owners = await db.one<{ n: number }>("select count(*)::int as n from memberships where organization_id = $1 and role = 'owner'", [ctx.org.id]);
+    if (ctx.role === "owner" && (owners?.n ?? 0) <= 1) {
+      const active = await db.one("select 1 from transactions where (buyer_org_id = $1 or seller_org_id = $1) and status in ('en_attente_paiement','paye','a_retirer','livre','receptionne','litige')", [ctx.org.id]);
+      if (active) throw new BusinessError("Des transactions sont en cours : terminez-les avant de supprimer le compte.");
+      await db.query("update organizations set status = 'suspended', email = null, phone = null, updated_at = now() where id = $1", [ctx.org.id]);
+      await db.query("update lots set status = 'annule' where seller_org_id = $1 and status in ('brouillon','publie','expire')", [ctx.org.id]);
+    }
+    await audit("rgpd.delete_account", { userId: null, orgId: ctx.org.id, details: { user: ctx.user.id } });
+    await db.query("delete from users where id = $1", [ctx.user.id]);
+    await destroySession();
+    return "/?ok=" + encodeURIComponent("Compte supprimé.");
+  });
+}

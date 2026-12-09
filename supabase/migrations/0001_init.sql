@@ -348,7 +348,7 @@ create table if not exists messages (
   lot_id uuid not null references lots(id) on delete cascade,
   thread_buyer_org_id uuid not null references organizations(id),
   sender_org_id uuid not null references organizations(id),
-  sender_user_id uuid references users(id),
+  sender_user_id uuid references users(id) on delete set null,
   body text not null,
   original_body text,
   masked boolean not null default false,
@@ -445,7 +445,7 @@ create table if not exists matching_contacts (
   id uuid primary key default gen_random_uuid(),
   lot_id uuid not null references lots(id) on delete cascade,
   buyer_org_id uuid references organizations(id),
-  admin_user_id uuid references users(id),
+  admin_user_id uuid references users(id) on delete set null,
   channel text not null,
   note text,
   created_at timestamptz not null default now()
