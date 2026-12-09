@@ -242,7 +242,12 @@ export interface CatalogFilters {
 }
 
 /** Catalogue public des lots publiés, avec distance depuis le point de l'acheteur. Coordonnées floutées. */
-export async function searchCatalog(origin: { lat: number; lng: number } | null, f: CatalogFilters, excludeOrgId?: string) {
+export async function searchCatalog(
+  origin: { lat: number; lng: number } | null,
+  f: CatalogFilters,
+  excludeOrgId?: string,
+  opts: { sort?: string; favoritesOf?: string; onlyFavorites?: boolean } = {},
+) {
   const db = await getDb();
   const params: unknown[] = [origin?.lat ?? null, origin?.lng ?? null];
   const where = ["l.status = 'publie'"];
@@ -262,15 +267,28 @@ export async function searchCatalog(origin: { lat: number; lng: number } | null,
   }
   if (excludeOrgId) add("l.seller_org_id <> ?", excludeOrgId);
   if (origin && f.maxDistanceKm) add("distance_km($1, $2, l.lat, l.lng) <= ?", f.maxDistanceKm);
-  return db.query<LotRow & { distance_km: number | null; seller_name: string; seller_verified: boolean; rating: number | null; photo: string | null }>(
+  params.push(opts.favoritesOf ?? null);
+  const fav = `$${params.length}::uuid`;
+  if (opts.onlyFavorites) where.push(`exists (select 1 from favorites fv where fv.lot_id = l.id and fv.organization_id = ${fav})`);
+  const order =
+    opts.sort === "prix"
+      ? "l.total_price_cents asc"
+      : opts.sort === "prix_t"
+        ? "l.price_per_t_cents asc"
+        : opts.sort === "recent" || !origin
+          ? "l.published_at desc nulls last"
+          : "distance_km asc nulls last, l.published_at desc";
+  return db.query<LotRow & { distance_km: number | null; seller_name: string; seller_verified: boolean; rating: number | null; photo: string | null; new_mid: string | null; favorite: boolean }>(
     `select l.*, round(l.lat::numeric, 2)::float as lat, round(l.lng::numeric, 2)::float as lng,
             case when $1::float is null then null else distance_km($1, $2, l.lat, l.lng) end as distance_km,
             o.name as seller_name, (o.verification_status = 'verified') as seller_verified,
             (select avg(score)::float from ratings r where r.rated_org_id = o.id) as rating,
-            (select storage_path from lot_photos p where p.lot_id = l.id order by position limit 1) as photo
+            (select storage_path from lot_photos p where p.lot_id = l.id order by position limit 1) as photo,
+            (select (rp.new_price_min_eur_t + rp.new_price_max_eur_t) / 2.0 from reference_prices rp where rp.material = l.material and rp.form is null limit 1) as new_mid,
+            (${fav} is not null and exists (select 1 from favorites fv where fv.lot_id = l.id and fv.organization_id = ${fav})) as favorite
      from lots l join organizations o on o.id = l.seller_org_id
      where ${where.join(" and ")}
-     order by ${origin ? "distance_km asc nulls last," : ""} l.published_at desc
+     order by ${order}
      limit 200`,
     params,
   );
