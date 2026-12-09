@@ -340,7 +340,7 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
               <div className="flex gap-2 overflow-x-auto">
                 {meta.photos.map((p, i) => (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img key={p.path} src={p.url} alt={`Photo ${i + 1}`} className="h-20 w-20 rounded-lg border border-line object-cover" />
+                  <img key={p.path} src={previews[i] ?? p.url} alt={`Photo ${i + 1}`} className="h-20 w-20 rounded-lg border border-line object-cover" />
                 ))}
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -442,7 +442,7 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
                 type="number"
                 min={0}
                 step="1"
-                placeholder={sugg?.suggestedPerTonneCents ? String(sugg.suggestedPerTonneCents / 100) : ""}
+                placeholder={sugg?.suggestedPerTonneCents ? String(Math.round(sugg.suggestedPerTonneCents / 100)) : ""}
                 value={price}
                 onChange={(e) => {
                   setMagnet(null);
@@ -468,7 +468,7 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
                 <div className="rounded-lg bg-success/10 p-3">
                   <p className="text-sm text-text-2">Gain estimé</p>
                   <p className="tabular font-display text-2xl font-bold text-success">
-                    {eur(c.gainCents.max, { decimals: false })} à {eur(c.gainCents.min, { decimals: false })}
+                    {eur(Math.min(c.gainCents.min, c.gainCents.max), { decimals: false })} à {eur(Math.max(c.gainCents.min, c.gainCents.max), { decimals: false })}
                   </p>
                 </div>
                 <p className="text-xs text-text-3">
