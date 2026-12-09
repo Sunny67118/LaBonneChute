@@ -20,14 +20,15 @@ import { LotsMap } from "@/components/lots-map";
 import { FavoriteButton } from "@/components/favorite-button";
 import { conditionLabel, dateFr, eur, materialLabel, num, weight } from "@/lib/format";
 import { buyAction } from "@/app/actions/transactions";
+import { ProfileLink } from "./profile/profile-link";
 
-type Row = LotRow & { city: string | null; verified: boolean; plan: "essentiel" | "volume" | "connecte"; subscription_status: string; rating: number | null; ratings: number; sales: number; factor: string | null; favorite: boolean };
+type Row = LotRow & { seller_name: string; city: string | null; verified: boolean; plan: "essentiel" | "volume" | "connecte"; subscription_status: string; rating: number | null; ratings: number; sales: number; factor: string | null; favorite: boolean };
 
 export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ctx | null; sp: Record<string, string | undefined>; basePath: string }) {
   const db = await getDb();
   const org = ctx?.org ?? null;
   const lot = await db.one<Row>(
-    `select l.*, o.city, (o.verification_status = 'verified') as verified, o.plan, o.subscription_status,
+    `select l.*, o.name as seller_name, o.city, (o.verification_status = 'verified') as verified, o.plan, o.subscription_status,
       (select avg(score)::float from ratings r where r.rated_org_id = o.id) as rating,
       (select count(*)::int from ratings r where r.rated_org_id = o.id) as ratings,
       (select count(*)::int from transactions t where t.seller_org_id = o.id and t.status = 'libere') as sales,
@@ -133,6 +134,7 @@ export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ct
             <div className="flex flex-wrap items-center gap-2">
               <Warehouse className="h-5 w-5 text-text-2" aria-hidden />
               <h2 className="font-display text-lg font-semibold">Le vendeur</h2>
+              <ProfileLink orgId={lot.seller_org_id} name={lot.seller_name} />
               {lot.verified ? (
                 <Badge tone="info"><BadgeCheck className="h-3.5 w-3.5" aria-hidden /> Vérifié</Badge>
               ) : (
@@ -157,7 +159,7 @@ export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ct
                 ))}
               </ul>
             )}
-            <p className="text-xs text-text-3">Raison sociale et coordonnées communiquées après paiement.</p>
+            <p className="text-xs text-text-3">Adresse exacte, SIRET et coordonnées communiqués après paiement.</p>
           </Card>
 
           {org && !isOwner && org.can_buy && (

@@ -12,6 +12,7 @@ import { TxStatusBadge } from "./status-badges";
 import { MessageThread } from "./message-thread";
 import { dateFr, eur, num, weight } from "@/lib/format";
 import { confirmReceptionAction, markDeliveredAction, openDisputeAction, rateAction } from "@/app/actions/transactions";
+import { ProfileLink } from "./profile/profile-link";
 
 export async function TransactionView({ txId, org, role }: { txId: string; org: Org; role: "buyer" | "seller" }) {
   const db = await getDb();
@@ -73,14 +74,14 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
           <h2 className="mb-3 font-display font-semibold">{role === "buyer" ? "Vendeur" : "Acheteur"}</h2>
           {paid ? (
             <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-              <dt className="text-text-2">Raison sociale</dt><dd className="font-semibold">{tx.counterpart}</dd>
+              <dt className="text-text-2">Raison sociale</dt><dd><ProfileLink orgId={tx.c_id} name={tx.counterpart} /></dd>
               <dt className="text-text-2">SIRET</dt><dd>{tx.c_siret ?? "—"}</dd>
               <dt className="text-text-2">Adresse</dt><dd>{tx.c_address ?? "—"}</dd>
               <dt className="text-text-2">Contact</dt><dd>{[tx.c_email, tx.c_phone].filter(Boolean).join(" — ") || "via la messagerie"}</dd>
               {role === "buyer" && <><dt className="text-text-2">Lieu d&apos;enlèvement</dt><dd className="font-semibold">{tx.pickup_address ?? tx.c_address}</dd></>}
             </dl>
           ) : (
-            <p className="text-sm text-text-2">Coordonnées complètes révélées après paiement.</p>
+            <p className="text-sm text-text-2"><ProfileLink orgId={tx.c_id} name={tx.counterpart} /> — coordonnées complètes révélées après paiement.</p>
           )}
           <p className="mt-3 text-sm">
             {tx.logistics === "enlevement" ? <span className="inline-flex items-center gap-1.5"><Truck aria-hidden className="h-4 w-4 text-accent" /><strong>Enlèvement direct</strong> — créneau proposé : {dateFr(tx.pickup_slot, true)}</span> : <span className="inline-flex items-center gap-1.5"><Package aria-hidden className="h-4 w-4 text-accent" /><strong>Livraison</strong> {shipment && `— ${shipment.carrier_name}, suivi ${shipment.tracking_ref ?? "à venir"} (${shipment.status})`}</span>}

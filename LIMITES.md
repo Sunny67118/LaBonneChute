@@ -60,3 +60,9 @@ Elles sont visibles dans l'application et signalées comme telles.
 - **Coûts** : estimation à partir des jetons renvoyés par l'API et d'un tarif saisi dans `AI_COST_*_PER_MTOK` ; la facture du fournisseur fait foi.
 - **Zones détectées** : cadres approximatifs fournis par le modèle, purement indicatifs (aide visuelle).
 - **Délai** : 25 s maximum (nouvelles tentatives comprises) ; au-delà, saisie manuelle. Le vendeur peut aussi passer en saisie manuelle sans attendre.
+
+## 6. Complément n°2 — profils et réactions
+- Les réactions apparaissent chez l'interlocuteur avec jusqu'à 5 s de décalage (interrogation périodique, pas de canal temps réel serveur).
+- Pas de notification quand quelqu'un réagit à un message.
+- Le nom du vendeur n'est pas cliquable sur les cartes du catalogue (la carte est déjà un lien) ; il l'est sur la fiche du lot.
+- Les litiges n'ont pas de fil de discussion propre : les profils sont cliquables dans la messagerie du lot et dans la transaction.

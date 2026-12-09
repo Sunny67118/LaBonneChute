@@ -538,3 +538,13 @@ h3,
   [data-theme="system"] .brand-light { display: inline-block; }
   [data-theme="system"] .brand-dark { display: none; }
 }
+
+/* Réactions emoji : petit rebond à l'apparition, coupé si l'utilisateur réduit les animations. */
+@keyframes reaction-pop {
+  0% { transform: scale(0.6); }
+  70% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reaction-pop { animation: reaction-pop 0.22s ease-out; }
+}
