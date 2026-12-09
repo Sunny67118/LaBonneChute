@@ -215,3 +215,15 @@ export async function buyDashboard(org: { id: string; lat: number | null; lng: n
 }
 
 export const describeLot = (l: { estimated_weight_kg: string | number; material: string }) => `${materialLabel(l.material)} · ${weight(l.estimated_weight_kg)}`;
+
+/** Tonnes réemployées par mois (ventes + achats), et leur cumul, sur 12 mois — page Impact. */
+export async function impactSeries(orgId: string) {
+  const db = await getDb();
+  const [sell, buy] = await Promise.all([monthly(orgId, "seller", db), monthly(orgId, "buyer", db)]);
+  let acc = 0;
+  return sell.map((s, i) => {
+    const t = s.tonnes + buy[i].tonnes;
+    acc += t;
+    return { label: s.label, sold: s.tonnes, bought: buy[i].tonnes, cumul: acc };
+  });
+}
