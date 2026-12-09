@@ -2,6 +2,7 @@ import { storageDriverLabel } from "@/server/storage";
 import { getDb } from "@/server/db";
 import { Card, PageHeader } from "@/components/ui";
 import { isStripeEnabled } from "@/server/stripe";
+import { aiStatus } from "@/server/ai";
 
 export const metadata = { title: "État du service" };
 
@@ -12,12 +13,13 @@ export default async function Page() {
     const db = await getDb();
     await db.query("select 1");
     dbOk = true;
-    driver = db.driver === "pg" ? "PostgreSQL (Supabase)" : "PGlite (démo locale)";
+    driver = db.driver === "pg" ? "PostgreSQL" : "PGlite (démo locale)";
   } catch {}
+  const ai = aiStatus();
   const rows: [string, boolean, string][] = [
     ["Base de données", dbOk, driver],
     ["Paiement", isStripeEnabled(), isStripeEnabled() ? "Stripe (mode test)" : "Paiement SIMULÉ (pas de clé Stripe)"],
-    ["Reconnaissance photo", Boolean(process.env.ANTHROPIC_API_KEY), process.env.ANTHROPIC_API_KEY ? "API Claude" : "Mode dégradé (formulaire pré-rempli)"],
+    ["Analyse des photos", ai.active != null, ai.active ? `${ai.active === "gemini" ? "Gemini" : "Claude"} (avec saisie manuelle en secours)` : "Saisie manuelle guidée (aucune clé IA)"],
     ["E-mails", Boolean(process.env.RESEND_API_KEY), process.env.RESEND_API_KEY ? "Resend" : "Console + journal admin"],
     ["Stockage", storageDriverLabel() !== "Disque local", storageDriverLabel()],
     ["Trackdéchets", process.env.TRACKDECHETS_MODE === "api", process.env.TRACKDECHETS_MODE ?? "désactivé"],
