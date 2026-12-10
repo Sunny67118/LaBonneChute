@@ -2,7 +2,7 @@
 
 > **Rappel sécurité :** le dépôt GitHub `Sunny67118/LaBonneChute` est **PUBLIC** (vérifié le 9 décembre 2026). La consigne demande un dépôt **privé**. Le propriétaire doit changer la visibilité et activer Secret scanning et Push protection (voir `SECURITY.md`). L'audit de l'historique est dans `docs/AUDIT-SECRETS.md` : aucun secret trouvé.
 
-## Complément n° 4 (branche `feat/fiche-matiere-et-flux`) — en cours
+## Complément n° 4 (branche `feat/fiche-matiere-et-flux`) — terminé, fusionné dans `main` et déployé
 Consigne : « Prompt4 - fiche matiere et suivi des flux ML.md ». Ordre : audit → K → M → L → documentation.
 - [x] **K1–K7** : moteur de fiche par définitions (migration `0014`), référentiels sourcés « À VALIDER », provenance, complétude, documents, garde-fou dangerosité, dépose en 6 étapes, modèles « Mes matières habituelles ».
 - [x] **K8** : fiche lot (onglets, PDF versionné avec QR), filtres par spécifications, comparateur (4 lots), cahiers des charges acheteur et verdict, fiche figée à la commande, litige de conformité.
@@ -81,7 +81,8 @@ npx playwright install chromium && npm run test:e2e
 - Stripe n'a pas été testé avec de vraies clés de test ; le paiement simulé suit les mêmes étapes.
 
 ## Prochaine action exacte
-- Branche `feat/fiche-matiere-et-flux` terminée (K, M, L) : relire, fusionner dans `main`, redéployer. Au premier démarrage en production, les migrations 0014 à 0016 et les données de démonstration (fiches, flux) s'appliquent seules ; mettre à jour le texte des CGU depuis `/admin/textes` (clause 10, flux et prévisions).
+- Fait le 10 décembre 2026 : branche `feat/fiche-matiere-et-flux` (K, M, L) fusionnée dans `main` (avance rapide) et déployée en production ; migrations 0014 à 0016 et flux de démonstration appliqués au premier démarrage (≈ 7,5 s) ; tests de bout en bout passés sur le site en ligne ; clause 10 des CGU (flux et prévisions) ajoutée depuis `/admin/textes`.
+- Ensuite : faire valider les valeurs « À VALIDER » (part captable 50 %, valeurs a priori par famille, référentiels matières) et mesurer les prévisions sur les flux réels des pilotes.
 0. Fusionner `feat/ameliorations-2` dans `main`, redéployer (`npx vercel deploy --prod`) et faire les 4 actions du propriétaire ci-dessus.
 1. Créer un compte Stripe en mode test et dérouler le § 4 du README (webhooks), puis rejouer le parcours A avec un vrai Checkout.
 2. Faire valider les points de LIMITES.md § 1 (juriste, expert-comptable, facteurs ADEME).
