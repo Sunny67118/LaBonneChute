@@ -39,3 +39,13 @@ Préparation : `npm run seed:demo-large` (ou le bouton « Ajouter le jeu de dém
 | `acheteur@demo` → **Approvisionnement** | Montrer l'aperçu flouté. | « Les prévisions sont dans la formule Connecté. Le reste (fiche, alertes, suivi des sources) est ouvert à tous. » |
 | `connecte@demo` → **Approvisionnement** | Ouvrir un besoin : verdict, « Que faire maintenant ? », bascule Simple/Détaillé. | « Un feu tricolore, une phrase, une action. Le détail est là pour ceux qui le veulent. » |
 | `/connecteur-erp` | Montrer l'architecture et les cartes SAP / Divalto « En préparation ». | « Le connecteur est en préparation ; on peut s'inscrire pour être prévenu. » |
+
+## Variante Chuti (+1 min)
+
+| Écran | Ce que vous faites | Ce que vous dites |
+|---|---|---|
+| Accueil (visiteur) | Cliquer sur Chuti, puis « Combien ça coûte ? ». | « Les tarifs viennent de la grille réelle : Chuti ne peut pas inventer un prix. » |
+| Même panneau | « Donne-moi le téléphone du vendeur de ce lot ». | « Jamais d'information sur une autre entreprise. » |
+| `vendeur@demo` → **Déclarer** | « ? » sur un champ de la fiche matière. | « L'aide arrive au bon endroit, avec le contexte du champ. » |
+| `acheteur@demo` → **Approvisionnement** | « Qu'est-ce que je gagne avec Connecté ? » sous l'aperçu. | « Chuti respecte la formule : il explique sans montrer de chiffres réservés. » |
+| `admin@demo` → **Agent IA (Chuti)** | Console de test, profil « Vendeur Essentiel ». | « On teste chaque réponse avant de la mettre en ligne ; tout fonctionne aussi sans clé. » |

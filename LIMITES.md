@@ -105,3 +105,18 @@ Elles sont visibles dans l'application et signalées comme telles.
 - **Évaluation ML (63 sources synthétiques)** : critère 2 non atteint pour le **niveau 0 à 1 semaine** (couverture 92 % : fourchette trop large). Le ML est entre 74 et 81 % à tous les horizons.
 - **Règles commerciales « À VALIDER »** : Connecté ouvert à tous, frais de mise en service à l'activation du connecteur (voir DECISIONS).
 - Tests visuels Playwright : les captures de référence dépendent du moteur de rendu (macOS, Chromium mobile) ; à régénérer sur la CI si elle tourne sous Linux.
+
+## 12. Chuti, l'assistant IA (complément n° 6)
+- **Conditions du fournisseur d'IA** : les questions, masquées, et les extraits de la base de connaissances sont envoyés à Google (API Gemini). Selon les conditions de Google, les contenus envoyés avec une clé de l'**offre gratuite** peuvent servir à améliorer ses produits et être relus par des humains. Ce n'est pas le cas sur l'offre payante. **Avant l'ouverture au public**, passer la clé sur l'offre payante et faire vérifier les conditions du moment par un juriste. Le sous-traitant est à inscrire au registre RGPD.
+- **Quota du fournisseur** : pendant les tests, la clé actuelle a atteint sa limite de débit (erreur 429) au bout d'une douzaine d'appels. Chuti est alors passé en mode simplifié comme prévu. La latence de Google varie aussi : un second tour a parfois dépassé 20 s, avec le même repli. Dimensionner le quota avant l'ouverture.
+- **Base de connaissances « à valider »** : 5 articles écrits pour ce chantier attendent une relecture métier et juridique (Chuti et vos données, documents et registre, connecteur ERP et API, formules et frais, règles et limites). Ils sont marqués dans `/admin/agent`. Les réponses restent prudentes, mais leur formulation n'est pas validée.
+- **Évaluation avec le modèle** : la CI ne lance l'évaluation qu'en mode simplifié. Avec le vrai modèle, seuls quelques cas ont été lancés (tarifs, isolement) avant d'atteindre le quota. Lancer `npm run agent:eval -- --llm` sur une clé payante avant l'ouverture.
+- **Intégrations non réalisées** :
+  - envoi de photo dans la conversation (réglage présent mais inactif) ;
+  - dictée vocale par l'API du navigateur seulement (désactivée par défaut : selon le navigateur, l'audio peut être traité par son éditeur) ;
+  - pas de réponse vocale ;
+  - pas de transfert en direct vers un humain : le formulaire crée un ticket et envoie un e-mail à `SUPPORT_EMAIL` ;
+  - pas de langue autre que le français ;
+  - pas d'action sur l'abonnement, le paiement ou les données personnelles (volontairement).
+- **Refus par expressions régulières** : ils couvrent les formulations courantes, pas toutes. Un détournement très original peut passer jusqu'au modèle. Le prompt système, l'isolement des outils par organisation et les filtres de sortie restent alors les protections.
+- **Textes juridiques** : les paragraphes Chuti des CGU et de la politique de confidentialité ne sont ajoutés automatiquement qu'aux textes qui n'en parlent pas encore. Les relire dans `/admin/textes` en production.

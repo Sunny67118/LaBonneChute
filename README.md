@@ -123,3 +123,12 @@ API publique : documentation OpenAPI sur `/api/docs` (JSON : `/api/openapi.json`
 - [docs/RECETTE-UX.md](docs/RECETTE-UX.md) : recette de la simplification des écrans d'approvisionnement.
 - Pages publiques : `/comment-ca-marche`, `/connecteur-erp`, `/aide/tutoriels`, `/aide/glossaire`, `/design/illustrations` (catalogue des illustrations).
 - [SECURITY.md](SECURITY.md), [docs/AUDIT-SECRETS.md](docs/AUDIT-SECRETS.md), [docs/MODELE-DE-MENACES.md](docs/MODELE-DE-MENACES.md) : sécurité.
+
+## Chuti, l'assistant IA
+
+Le bouton flottant est présent sur tout le site. Chuti répond à partir de `/knowledge` et des données de l'utilisateur, propose des actions à confirmer et fonctionne sans clé, en mode simplifié. Documentation : [docs/AGENT.md](docs/AGENT.md). Administration : `/admin/agent`. Page publique : `/aide/chuti`.
+
+- `npm run kb:build` : régénère la base de connaissances après une modification de `/knowledge` ou de `agent/system-prompt.md` (`-- --check` en CI).
+- `npm run chuti:build` : régénère les composants du personnage à partir de `public/brand/mascotte/chuti.svg`.
+- `npm run agent:eval` : évaluation sur 62 cas de référence (`-- --llm` pour utiliser le vrai modèle).
+- Variables : `AGENT_PROVIDER`, `AGENT_MODEL`, `AGENT_DAILY_BUDGET`, `AGENT_RETENTION_DAYS`, `FEATURE_AGENT`, `SUPPORT_EMAIL` (voir `.env.example`). La clé `GEMINI_API_KEY` reste côté serveur.

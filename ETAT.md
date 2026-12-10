@@ -97,3 +97,21 @@ npx playwright install chromium && npm run test:e2e
 0. Fusionner `feat/ameliorations-2` dans `main`, redéployer (`npx vercel deploy --prod`) et faire les 4 actions du propriétaire ci-dessus.
 1. Créer un compte Stripe en mode test et dérouler le § 4 du README (webhooks), puis rejouer le parcours A avec un vrai Checkout.
 2. Faire valider les points de LIMITES.md § 1 (juriste, expert-comptable, facteurs ADEME).
+
+## Complément n° 6 — Chuti, l'assistant IA (10 décembre 2026, branche `feat/agent-chuti`)
+- **Fait** (dans l'ordre du prompt) :
+  - audit ;
+  - personnage (SVG officiel, variantes, états) ;
+  - base de connaissances (16 articles écrits, 6 générés, index hybride) et mode simplifié ;
+  - bouton flottant, panneau, contexte de page, suggestions ;
+  - outils, actions confirmées, garde-fous, conservation des données ;
+  - Gemini en flux avec repli ;
+  - finitions de l'interface (ancres, « Demander à Chuti », états vides, aperçu verrouillé, conseils dans le compte) ;
+  - administration `/admin/agent` ;
+  - tests (unitaires, intégration, e2e) et `agent:eval` ;
+  - documentation (`docs/AGENT.md`).
+- **Migration** : `0020_agent_chuti.sql` (la 0019 est restée libre).
+- **Tests** : 64 tests agent (unitaires et intégration), 4 tests e2e (lancés sur le serveur de développement), `agent:eval` à 62/62 en mode simplifié. Suite complète : voir le dernier `npm run check`.
+- **Testé avec la vraie clé Gemini** : quelques cas seulement (tarifs, isolement). Ils ont révélé la lenteur de la réflexion `low`, d'où le passage à `minimal`, et la limite de débit de la clé (voir LIMITES § 12).
+- **Pas encore fait** : fusion dans `main` et déploiement (à décider par le propriétaire) ; relecture des 5 articles « à valider » ; évaluation complète avec le modèle sur une clé payante.
+- **Prochaine action** : relire `docs/AGENT.md` et LIMITES § 12, puis fusionner `feat/agent-chuti` dans `main`. La migration 0020 s'applique au démarrage. Vérifier ensuite `/admin/agent` en production et lancer « Reconstruire l'index ».

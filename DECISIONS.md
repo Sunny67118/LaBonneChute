@@ -238,3 +238,22 @@ Décisions prises sans validation préalable, comme demandé par le cahier des c
 - **Animation d'accueil** de 10 s en CSS pur, figée si « réduire les animations » est activé.
 - **Connecteur ERP** : SAP et Divalto affichés « En préparation » par défaut (`erp_connectors_status`, modifiable dans `/admin/connecteurs`). Aucune compatibilité n'est affirmée tant que le connecteur n'existe pas ; mention « marques citées à titre d'information, sans partenariat ». Formulaire « Être prévenu » (`erp_interest`, consentement RGPD obligatoire, limité par IP hachée, journal sans e-mail), migration `0018`.
 - **Navigation** : « Comment ça marche » mène à `/comment-ca-marche` ; l'ancienne page FAQ reste sous « Aide » (`/aide`).
+
+## Chuti, l'assistant IA — complément n° 6 (10 décembre 2026, branche `feat/agent-chuti`)
+
+Le détail du fonctionnement est dans `docs/AGENT.md`.
+
+- **Personnage** : le SVG officiel est découpé automatiquement (`chuti:build`), sans changer le tracé. Les états sont animés par des transformations de groupes, jamais en redessinant. Les icônes d'état (points, coche, point d'interrogation…) sont des superpositions extérieures au personnage.
+- **Fournisseur** :
+  - Gemini par défaut, appelé directement en REST (`streamGenerateContent` en SSE, appels de fonctions, `thoughtSignature` renvoyée telle quelle), sans SDK supplémentaire. Repli automatique sur `GEMINI_FALLBACK_MODEL` en cas de 404 ou 503. Claude reste possible (`AGENT_PROVIDER=claude`, SDK officiel).
+  - **Réflexion `minimal` par défaut** : mesure faite avec une vraie clé, un tour prend de 1 à 3 s, contre 7 à 10 s en `low`. Avec `low`, une question avec outil dépassait parfois le délai de 25 s.
+- **Mode simplifié sans modèle** : il garantit le service sans clé, en panne, au-delà du budget ou avec le coupe-circuit actif. Il reconnaît des intentions et appelle **les mêmes outils** que le modèle, donc les chiffres sont identiques. Il est aussi le **filet de sécurité** du modèle : un montant non sourcé, un secret ou une réponse vide est remplacé par la réponse déterministe.
+- **Refus avant le modèle** (expressions régulières testées sur le texte et sur sa version sans accents) : refus prévisibles, testables et gratuits. Le texte sans accents est nécessaire parce que `\b` ne fonctionne pas devant une lettre accentuée en JavaScript (« aux élections »). L'évaluation a révélé ce défaut.
+- **Contrôle de vérité des montants**, avec une frontière numérique : « 99 € » n'est pas validé par la présence de « 159 € ».
+- **Actions** : proposition, puis carte, puis confirmation explicite. Jeton à usage unique (seule l'empreinte est stockée), empreinte des paramètres, validité de 15 minutes, réservation atomique. Hypothèse : 15 minutes suffisent pour lire et confirmer, sans laisser traîner un jeton valide.
+- **Base de connaissances** : en Markdown dans le dépôt, relue comme du code. Les montants passent par des variables résolues à la volée, pour qu'un changement de grille tarifaire ne laisse jamais de réponse périmée. Recherche hybride (BM25 français et vecteurs e5 locaux déjà utilisés par le catalogue), sans pgvector ni service externe.
+- **Masquage dans le navigateur, puis sur le serveur** : le navigateur n'affiche, n'envoie ni ne conserve un numéro de carte. Hypothèse : un numéro de 16 chiffres au format « 4 × 4 », ou précédé de « carte », est masqué même s'il échoue au contrôle de Luhn, car un numéro mal recopié reste une donnée bancaire.
+- **Conservation** : 90 jours par défaut. Rien n'est conservé côté serveur pour les visiteurs anonymes. L'admin ne lit que les conversations signalées ou partagées, et chaque lecture est journalisée.
+- **Plafonds par défaut** (« À VALIDER » selon l'usage réel) : 80 messages par jour et par utilisateur, 300 par organisation, 30 par visiteur, 10 par minute, budget de 5 $ par jour.
+- **Évaluation** : 62 cas de référence (`agent:eval`) en mode simplifié en CI (seuil de 95 %), et avec le modèle à la demande. La logique pure du verdict d'approvisionnement a été extraite dans `src/lib/forecast/verdict.ts` (réexportée par le composant) pour que le script tourne hors de React.
+- **Migration `0020`** : tables de l'agent, colonnes `users.agent_tips` et `lots.agent_draft`, paragraphes Chuti des CGU et de la politique de confidentialité. Ces paragraphes ne sont ajoutés que si le texte ne mentionne pas déjà Chuti.
