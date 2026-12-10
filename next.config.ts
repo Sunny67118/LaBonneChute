@@ -16,25 +16,22 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   serverExternalPackages: ["@electric-sql/pglite", "pg", "sharp", "heic-convert", "@huggingface/transformers", "onnxruntime-node"],
   // Les migrations SQL sont lues à l'exécution (AUTO_MIGRATE) : on les embarque dans les fonctions serverless.
+  // Fichiers lus à l'exécution. Le moteur du modèle de recherche (import dynamique, invisible au traçage
+  // automatique) n'est embarqué QUE dans /api/search/embed : dans toutes les pages, il empêcherait Vercel de les
+  // regrouper (12 fonctions au maximum sur l'offre Hobby).
   outputFileTracingIncludes: {
     "/**": ["./supabase/migrations/**", "./seed/photos/**"],
-    // Recherche intelligente : chargée par import dynamique, donc invisible au traçage automatique.
-    ...Object.fromEntries(
-      ["/catalogue", "/app/acheter/**", "/api/cron"].map((route) => [
-        route,
-        [
-          "./node_modules/@huggingface/transformers/package.json",
-          "./node_modules/@huggingface/transformers/dist/transformers.node.*",
-          "./node_modules/@huggingface/jinja/**",
-          "./node_modules/@huggingface/tokenizers/**",
-          "./node_modules/onnxruntime-common/**",
-          "./node_modules/onnxruntime-node/package.json",
-          "./node_modules/onnxruntime-node/dist/**",
-          "./node_modules/onnxruntime-node/lib/**",
-          "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**",
-        ],
-      ]),
-    ),
+    "/api/search/embed": [
+      "./node_modules/@huggingface/transformers/package.json",
+      "./node_modules/@huggingface/transformers/dist/transformers.node.*",
+      "./node_modules/@huggingface/jinja/**",
+      "./node_modules/@huggingface/tokenizers/**",
+      "./node_modules/onnxruntime-common/**",
+      "./node_modules/onnxruntime-node/package.json",
+      "./node_modules/onnxruntime-node/dist/**",
+      "./node_modules/onnxruntime-node/lib/**",
+      "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**",
+    ],
   },
   // Recherche intelligente : seul le moteur ONNX Linux x64 est utile sur Vercel (les autres plateformes pèsent ~250 Mo).
   outputFileTracingExcludes: {

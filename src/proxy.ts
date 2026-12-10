@@ -4,7 +4,8 @@ import { NextResponse, type NextRequest } from "next/server";
  * 1. Pages : Content-Security-Policy à nonce (un nonce aléatoire par requête, pas de 'unsafe-inline' pour les scripts)
  *    + Cache-Control privé sur les espaces connectés.
  * 2. API appelées par l'interface (cookie de session) : protection CSRF — les requêtes non-GET doivent venir
- *    de la même origine. Exclues : API publique (clé Bearer), webhook Stripe (signature), cron (secret).
+ *    de la même origine. Exclues : API publique (clé Bearer), webhook Stripe (signature), cron (secret),
+ *    calcul des vecteurs de recherche (appel interne signé).
  */
 export function buildCsp(nonce: string, dev = process.env.NODE_ENV === "development") {
   return [
@@ -30,7 +31,7 @@ export function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if (pathname.startsWith("/api/")) {
-    if (req.method !== "GET" && req.method !== "HEAD" && !pathname.startsWith("/api/v1/") && pathname !== "/api/stripe/webhook" && pathname !== "/api/cron") {
+    if (req.method !== "GET" && req.method !== "HEAD" && !pathname.startsWith("/api/v1/") && pathname !== "/api/stripe/webhook" && pathname !== "/api/cron" && pathname !== "/api/search/embed") {
       const origin = req.headers.get("origin");
       const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
       if (!origin || new URL(origin).host !== host) return NextResponse.json({ error: "Origine refusée (CSRF)" }, { status: 403 });

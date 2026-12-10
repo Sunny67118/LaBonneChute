@@ -77,10 +77,10 @@ function keywordScores(query: string, docs: string[]): number[] {
  * Classe les lots par pertinence (cosinus du modèle + mots-clés pondérés sur le texte enrichi) et ne garde que
  * les résultats proches du meilleur : sur les mots-clés quand la requête en partage avec le catalogue, sinon sur le sens.
  */
-export async function rankLots<T extends IndexLot>(lots: T[], query: string, emb: Embedder, q: Queryable): Promise<(T & { relevance: number })[]> {
+export async function rankLots<T extends IndexLot>(lots: T[], query: string, emb: Embedder, q: Queryable, maxIndex = 500): Promise<(T & { relevance: number })[]> {
   if (lots.length === 0) return [];
   const [qv] = await emb.embed([query], "query");
-  const vectors = await ensureLotVectors(lots, emb, q);
+  const vectors = await ensureLotVectors(lots, emb, q, maxIndex);
   const kws = keywordScores(query, lots.map((l) => lotSearchText(l)));
   const scored = lots
     .map((l, i) => {

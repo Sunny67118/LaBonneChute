@@ -1,5 +1,6 @@
 import "server-only";
 import path from "node:path";
+import { createHmac } from "node:crypto";
 import { log } from "../log";
 
 /**
@@ -19,7 +20,7 @@ const g = globalThis as unknown as { __lbcEmbedder?: Promise<Embedder> | null; _
 
 export const semanticSearchEnabled = () => (process.env.SEMANTIC_SEARCH ?? "on").toLowerCase() !== "off";
 export const searchModel = () => process.env.SEARCH_MODEL || "Xenova/multilingual-e5-small";
-export const embedderState = (): State => (g.__lbcEmbedderTest ? "ready" : (g.__lbcEmbedderState ?? "idle"));
+export const embedderState = (): State => (g.__lbcEmbedderTest || remoteEmbedding() ? "ready" : (g.__lbcEmbedderState ?? "idle"));
 
 /** Tests : remplace le modèle par un embedder factice (null pour revenir au vrai). */
 export function setEmbedderForTests(e: Embedder | null) {
@@ -51,8 +52,59 @@ async function load(): Promise<Embedder> {
   };
 }
 
-/** Démarre le chargement si besoin (sans attendre). */
+/**
+ * Sur Vercel, le modèle tourne dans UNE fonction dédiée (`/api/search/embed`) : embarquer le moteur ONNX dans
+ * toutes les pages les rendrait trop lourdes pour être regroupées (12 fonctions au maximum sur l'offre Hobby).
+ * Les pages l'appellent avec un jeton interne. En local, tout tourne dans le même processus.
+ */
+export const remoteEmbedding = () => (process.env.SEARCH_EMBEDDER ?? (process.env.VERCEL ? "remote" : "local")) === "remote";
+
+export const embedToken = () => createHmac("sha256", process.env.APP_SECRET || "dev-secret").update("search-embed-v1").digest("hex");
+
+const embedUrl = () => process.env.SEARCH_EMBED_URL || `${(process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000").replace(/\/$/, "")}/api/search/embed`;
+
+function remoteEmbedder(): Embedder {
+  return {
+    model: searchModel(),
+    async embed(texts, kind) {
+      // Requête : délai court (repli sur les mots-clés) ; indexation d'un lot de textes : délai plus long.
+      const r = await fetch(embedUrl(), {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-embed-token": embedToken() },
+        body: JSON.stringify({ texts, kind }),
+        signal: AbortSignal.timeout(texts.length > 1 ? 25_000 : 4_000),
+        cache: "no-store",
+      });
+      if (!r.ok) throw new Error(`embed ${r.status}`);
+      const j = (await r.json()) as { model: string; vectors: number[][] };
+      if (j.model !== searchModel() || j.vectors.length !== texts.length) throw new Error("embed: réponse inattendue");
+      return j.vectors.map((v) => Float32Array.from(v));
+    },
+  };
+}
+
+let lastWarm = 0;
+/** Réveille la fonction du modèle (au plus une fois toutes les 5 min par instance), sans attendre. */
+export function warmEmbedder() {
+  if (!semanticSearchEnabled()) return;
+  if (!remoteEmbedding()) {
+    getLocalEmbedder().catch(() => undefined);
+    return;
+  }
+  if (Date.now() - lastWarm < 5 * 60_000) return;
+  lastWarm = Date.now();
+  fetch(embedUrl(), { method: "POST", headers: { "content-type": "application/json", "x-embed-token": embedToken() }, body: '{"texts":[],"kind":"query","index":true}', signal: AbortSignal.timeout(60_000) }).catch(() => undefined);
+}
+
+/** Le modèle utilisé par les pages : distant sur Vercel, local sinon. */
 export function getEmbedder(): Promise<Embedder> {
+  if (g.__lbcEmbedderTest) return Promise.resolve(g.__lbcEmbedderTest);
+  if (remoteEmbedding()) return Promise.resolve(remoteEmbedder());
+  return getLocalEmbedder();
+}
+
+/** Le modèle chargé dans CE processus (démarre le chargement si besoin). */
+export function getLocalEmbedder(): Promise<Embedder> {
   if (g.__lbcEmbedderTest) return Promise.resolve(g.__lbcEmbedderTest);
   if (!g.__lbcEmbedder) {
     g.__lbcEmbedderState = "loading";

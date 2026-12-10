@@ -5,7 +5,7 @@ import type { SeedPhoto } from "./seed-photos";
 import { z } from "zod";
 import { getDb, type Queryable } from "./db";
 import { humanRef } from "./crypto";
-import { embedderState, embedderWithin } from "./search/embedder";
+import { embedderState, embedderWithin, remoteEmbedding } from "./search/embedder";
 import { rankLots } from "./search/semantic";
 import { getNumber } from "./settings";
 import { suggestPrice } from "./pricing-service";
@@ -292,7 +292,8 @@ export async function catalogSearch(
     if (emb) {
       try {
         const rows = await queryCatalog(origin, { ...f, q: undefined }, excludeOrgId, opts, 1000);
-        const ranked = await rankLots(rows, text, emb, await getDb());
+        // Distant (Vercel) : la recherche n'indexe qu'un petit lot de manquants ; le reste l'est au réveil du modèle.
+        const ranked = await rankLots(rows, text, emb, await getDb(), remoteEmbedding() ? 48 : 500);
         const explicitSort = opts.sort && opts.sort !== "pertinence";
         let lots: (CatalogRow & { relevance?: number })[] = ranked;
         if (explicitSort) {

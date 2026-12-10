@@ -68,7 +68,7 @@ Elles sont visibles dans l'application et signalées comme telles.
 - Les litiges n'ont pas de fil de discussion propre : les profils sont cliquables dans la messagerie du lot et dans la transaction.
 
 ## 7. Recherche intelligente
-- Premier chargement du modèle sur une nouvelle instance : environ 10 à 15 s (téléchargement et chargement). Pendant ce temps, la recherche fonctionne par mots-clés.
+- Premier chargement du modèle (fonction `/api/search/embed` froide) : environ 10 à 20 s. Pendant ce temps, la recherche fonctionne par mots-clés ; l'ouverture du catalogue réveille le modèle à l'avance.
 - Le lexique d'usages (`src/lib/search-lexicon.ts`) est écrit à la main : il couvre les matières et nuances du catalogue de démo, à compléter avec les vraies annonces.
 - Classement en mémoire : adapté à quelques milliers de lots ; au-delà, passer à pgvector.
 
