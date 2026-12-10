@@ -116,7 +116,7 @@ export function openapiSpec(baseUrl: string, defs: FieldDef[] = []) {
     openapi: "3.1.0",
     info: {
       title: "API La Bonne Chute",
-      version: "1.1.0",
+      version: "1.2.0",
       description:
         "API REST pour déclarer vos chutes depuis votre ERP/MES (formule Connecté). Authentification : `Authorization: Bearer <clé API>` (Paramètres → API & webhooks). Limite : 300 requêtes/minute. Montants en centimes d'euro, poids en kg.\n\nWebhooks sortants : `lot.sold`, `payment.released`, signés par l'en-tête `X-LBC-Signature: t=<unix>,v1=<hex>` où v1 = HMAC-SHA256(secret, `${t}.${corps}`).",
     },
@@ -197,6 +197,14 @@ export function openapiSpec(baseUrl: string, defs: FieldDef[] = []) {
         },
       },
       "/transactions": { get: { summary: "Lister mes ventes", responses: { "200": { description: "Liste" } } } },
+      "/flows": {
+        get: {
+          summary: "Lister mes flux récurrents et leurs prévisions",
+          description:
+            "Flux de l'organisation (regroupement automatique des lots par matière, désignation et classe d'épaisseur) : score de régularité sur 100, catégorie, profil, fenêtre du prochain dépôt et prévision hebdomadaire sur 12 semaines (P10, P50, P90 en kg). Prévisions informatives ; `insufficient: true` quand l'historique ne permet pas de chiffrer. Les flux `demo: true` sont des données de démonstration.",
+          responses: { "200": { description: "Liste des flux" }, "401": { description: "Clé invalide" } },
+        },
+      },
     },
   };
 }

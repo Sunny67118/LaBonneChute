@@ -204,3 +204,24 @@ describe("Confidentialité de la vue acheteur", () => {
     expect(volumeBucket(400)).toBe("moins de 500 kg / mois");
   });
 });
+
+import { calibrateWidening } from "@/lib/forecast/backtest";
+import { specCluster, thicknessClass } from "@/lib/forecast/cluster";
+
+describe("Calibration des intervalles et regroupement en flux", () => {
+  it("élargit seulement si l'intervalle couvre moins de 80 %", () => {
+    const wide = Array.from({ length: 50 }, (_, i) => ({ actual: 100 + (i % 10), q: { p10: 50, p50: 105, p90: 200 } }));
+    expect(calibrateWidening(wide)).toBe(1);
+    const narrow = Array.from({ length: 50 }, (_, i) => ({ actual: 60 + i * 2, q: { p10: 95, p50: 100, p90: 105 } }));
+    expect(calibrateWidening(narrow)).toBeGreaterThan(1);
+    expect(calibrateWidening(narrow.slice(0, 5))).toBe(1); // trop peu de points : pas de calibration
+  });
+  it("même matière, même nuance, même classe d'épaisseur → même flux", () => {
+    const a = specCluster({ material: "acier", specs: { nuance: "S235 JR", epaisseur: { min: 8, max: 10 } } });
+    const b = specCluster({ material: "acier", specs: { nuance: "s235jr", epaisseur: { min: 6, max: 9 } } });
+    const c = specCluster({ material: "acier", specs: { nuance: "S235JR", epaisseur: { min: 20, max: 25 } } });
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+    expect(thicknessClass({})).toBeNull();
+  });
+});

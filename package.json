@@ -19,6 +19,9 @@
     "create-admin": "tsx --conditions=react-server scripts/create-admin.ts",
     "scan:secrets": "node scripts/scan-secrets.mjs --staged",
     "scan:bundle": "node scripts/scan-secrets.mjs --bundle",
+    "ml:generate": "tsx ml/generate.ts",
+    "ml:train": "tsx ml/train.ts",
+    "ml:eval": "tsx ml/evaluate.ts",
     "test:security": "vitest run tests/security tests/integration/subscription-fees.test.ts"
   },
   "dependencies": {

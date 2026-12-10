@@ -20,6 +20,7 @@ import { fmtQty } from "@/lib/forecast/coverage";
 export const DEMO_ANCHOR_KEY = "demo_flows_anchor";
 export const RETRAIN_DAYS = 28;
 export const VALIDATION_WEEKS = 8;
+export const CALIBRATION_WEEKS = 8;
 const HORIZONS = [1, 4, 8, 12];
 
 async function startJob(job: string, q: Queryable) {
@@ -108,7 +109,7 @@ export async function trainAndRegister(now = new Date(), q?: Queryable): Promise
   const { series, demo } = await allSeries(now, db);
   if (series.length < 3) return null;
   const t0 = Date.now();
-  const { rows } = backtest(series, { testWeeks: VALIDATION_WEEKS, horizons: HORIZONS, nSims: 300, trainParams: { step: 2 } });
+  const { rows, model: valModel } = backtest(series, { testWeeks: VALIDATION_WEEKS, horizons: HORIZONS, nSims: 300, trainParams: { step: 2 }, calibrationWeeks: CALIBRATION_WEEKS });
   const table: MetricsTable = {};
   for (const m of ["naive_intervalle", "naive_an_dernier", "stats", "ml"] as Method[]) {
     table[m] = { all: metrics(rows, m) };
@@ -117,6 +118,8 @@ export async function trainAndRegister(now = new Date(), q?: Queryable): Promise
   const perFlow = perFlowChoice(rows);
   const version = `gbm-${now.toISOString().slice(0, 16).replace(/[-:T]/g, "")}`;
   const model = trainMl(series, version, { step: 2 });
+  // Élargissement des intervalles calibré hors échantillon (avant la période de validation), repris tel quel.
+  model.widen = valModel?.widen ?? 1;
   const mlP = table.ml?.all?.pinball ?? Infinity;
   const stP = table.stats?.all?.pinball ?? Infinity;
   const better = mlP < stP;
@@ -131,7 +134,7 @@ export async function trainAndRegister(now = new Date(), q?: Queryable): Promise
       now.toISOString(),
       JSON.stringify({ flows: series.length, demoFlows: demo, rows: model.trainedOn.rows, validationWeeks: VALIDATION_WEEKS, evalRows: rows.length }),
       JSON.stringify({ table, perFlow, reason, ms: Date.now() - t0 }),
-      JSON.stringify({ trees: 120, depth: 3, lr: 0.08, minLeaf: 25, subsample: 0.7, step: 2, features: model.features.length }),
+      JSON.stringify({ trees: 120, depth: 3, lr: 0.08, minLeaf: 25, subsample: 0.7, step: 2, features: model.features.length, widen: model.widen, calibrationWeeks: CALIBRATION_WEEKS }),
       JSON.stringify(model),
       status,
       demo > 0, // contient des données de démonstration

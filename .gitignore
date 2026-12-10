@@ -72,3 +72,7 @@ service-account*.json
 *.db
 .gitleaks-report*.json
 /seed/photos/_originals/
+
+# Sorties locales des scripts ML (données synthétiques, modèles)
+ml/data/
+ml/out/

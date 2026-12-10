@@ -65,16 +65,51 @@ export interface BacktestOptions {
   nSims?: number;
   model?: MlModel | null; // fourni : pas d'entraînement ; null : pas de ML
   trainParams?: Parameters<typeof trainMl>[2];
+  /**
+   * Calibration des intervalles ML (conforme « split ») : origines placées AVANT la période de test, cibles
+   * entièrement observées avant elle ; le modèle est entraîné encore plus tôt. Facteur d'élargissement minimal
+   * pour que l'intervalle P10–P90 couvre 80 % des réalisations de calibration.
+   */
+  calibrationWeeks?: number;
+}
+
+export const TARGET_COVERAGE = 0.8;
+
+/** Plus petit facteur w (pas de 0,05, 1 à 4) tel que [P50 − w·(P50−P10), P50 + w·(P90−P50)] couvre la cible. */
+export function calibrateWidening(rows: { actual: number; q: Quantiles }[], target = TARGET_COVERAGE): number {
+  if (rows.length < 20) return 1;
+  for (let w = 1; w <= 4.0001; w += 0.05) {
+    const cov = rows.filter((r) => r.actual >= Math.max(0, r.q.p50 - w * (r.q.p50 - r.q.p10)) && r.actual <= r.q.p50 + w * (r.q.p90 - r.q.p50)).length / rows.length;
+    if (cov >= target) return Math.round(w * 100) / 100;
+  }
+  return 4;
 }
 
 export function backtest(flows: FlowSeries[], o: BacktestOptions): { rows: EvalRow[]; model: MlModel | null } {
   const Hmax = Math.max(...o.horizons);
   // Origines de test : les `testWeeks` dernières origines ayant au moins une cible observée.
   const firstTest = (fs: FlowSeries) => fs.weeks.length - 1 - Hmax - o.testWeeks + 1;
+  const cal = o.calibrationWeeks ?? 0;
   const model =
     o.model !== undefined
       ? o.model
-      : trainMl(flows, "backtest", { ...(o.trainParams ?? {}), lastOrigin: (fs) => firstTest(fs) - Hmax - 1 });
+      : trainMl(flows, "backtest", { ...(o.trainParams ?? {}), lastOrigin: (fs) => firstTest(fs) - cal - Hmax - 1 });
+  if (model && cal > 0 && o.model === undefined) {
+    const calRows: { actual: number; q: Quantiles }[] = [];
+    for (const fs of flows) {
+      const ft = firstTest(fs);
+      for (let t = Math.max(MIN_HISTORY - 1, ft - cal); t < ft; t++) {
+        const pred = predictMl({ ...model, widen: 1 }, fs, t, Hmax);
+        for (const h of o.horizons) {
+          if (t + h >= ft) continue; // cible entièrement avant la période de test
+          let actual = 0;
+          for (let k = 1; k <= h; k++) actual += fs.weeks[t + k].qty_kg;
+          calRows.push({ actual, q: pred[h - 1] });
+        }
+      }
+    }
+    model.widen = calibrateWidening(calRows);
+  }
   const rows: EvalRow[] = [];
   for (const fs of flows) {
     const start = Math.max(MIN_HISTORY - 1, firstTest(fs));
