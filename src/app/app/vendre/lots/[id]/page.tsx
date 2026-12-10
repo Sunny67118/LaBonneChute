@@ -82,10 +82,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             {!flow.confirmed && (
               <form action={setLotFlowAction} className="flex flex-wrap items-end gap-2">
                 <input type="hidden" name="lot_id" value={lot.id} />
-                <label className="flex flex-col gap-1 text-sm">Ce lot fait partie du flux
+                <label className="flex flex-col gap-1 text-sm">Ce lot fait partie de la source régulière
                   <Select name="flow" defaultValue={flow.flow_id}>
                     {flowChoices.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
-                    <option value="new">Un nouveau flux à part</option>
+                    <option value="new">Une nouvelle source à part</option>
                   </Select>
                 </label>
                 <Button variant="secondary">Confirmer</Button>

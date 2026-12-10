@@ -193,7 +193,7 @@ export function recommend(
   if (r.dominant && r.shares.length >= 1 && r.dominant.share >= ctx.dependencyShare)
     out.push({ kind: "dependance", text: `${pct(r.dominant.share)} de votre couverture repose sur une seule source (${r.dominant.label}) : dépendance forte.` });
   if ((r.probability < ctx.target || (r.dominant?.share ?? 0) >= ctx.dependencyShare) && ctx.compatibleNotFollowed > 0)
-    out.push({ kind: "deuxieme_source", text: `Ajoutez une source : ${ctx.compatibleNotFollowed} flux compatible(s) à moins de ${ctx.radiusKm} km.` });
+    out.push({ kind: "deuxieme_source", text: `Ajoutez une source : ${ctx.compatibleNotFollowed} source(s) régulière(s) compatible(s) à moins de ${ctx.radiusKm} km.` });
   for (const l of ctx.irregular.slice(0, 3)) out.push({ kind: "surveiller", text: `La source « ${l} » est devenue irrégulière : surveillez-la.` });
   if (!out.length) out.push({ kind: "ok", text: `Votre besoin est couvert dans ${pct(r.probability)} des cas simulés : rien à faire pour l'instant.` });
   return out;

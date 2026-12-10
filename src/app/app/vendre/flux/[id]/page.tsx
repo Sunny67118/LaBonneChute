@@ -11,7 +11,7 @@ import { weight } from "@/lib/format";
 import { updateFlowAction } from "@/app/actions/flows";
 import { ForecastLocked } from "@/components/supply/forecast-locked";
 
-export const metadata = { title: "Flux" };
+export const metadata = { title: "Source régulière" };
 
 const DAYS: [number, string][] = [[1, "Lun."], [2, "Mar."], [3, "Mer."], [4, "Jeu."], [5, "Ven."], [6, "Sam."], [0, "Dim."]];
 
@@ -28,7 +28,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const scheduled = d.lots.filter((l) => l.available_from && new Date(l.available_from).getTime() > new Date(fc?.computed_at ?? 0).getTime());
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader eyebrow={<Link href="/app/vendre/flux" className="underline">Mes flux</Link>} title={flow.label} subtitle={fc ? `${CATEGORY_LABELS[fc.category ?? "insuffisant"]}${fc.regularity_score != null ? ` — score ${fc.regularity_score}/100` : ""}${fc.profile && fc.profile !== "inconnu" ? ` — ${PROFILE_LABELS[fc.profile]}` : ""}` : "Calcul en attente"} />
+      <PageHeader eyebrow={<Link href="/app/vendre/flux" className="underline">Mes sources régulières</Link>} title={flow.label} subtitle={fc ? `${CATEGORY_LABELS[fc.category ?? "insuffisant"]}${fc.regularity_score != null ? ` — fiabilité ${fc.regularity_score}/100` : ""}${fc.profile && fc.profile !== "inconnu" ? ` — ${PROFILE_LABELS[fc.profile]}` : ""}` : "Calcul en attente"} />
       <Flash sp={sp} />
       {flow.demo && <p className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-2 text-sm"><strong>Données de démonstration</strong> : historique synthétique.</p>}
 
@@ -40,12 +40,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           {fc?.insufficient && <p className="text-sm text-text-2">Données insuffisantes pour une prévision : encore quelques dépôts.</p>}
           {fc?.next_deposit && <p className="text-sm">Prochain dépôt attendu vers le <strong>{new Date(fc.next_deposit.expected).toLocaleDateString("fr-FR")}</strong> (entre le {new Date(fc.next_deposit.from).toLocaleDateString("fr-FR")} et le {new Date(fc.next_deposit.to).toLocaleDateString("fr-FR")}).</p>}
           {fc && fc.anomalies.length > 0 && <ul className="text-sm text-warning">{fc.anomalies.map((a) => <li key={a.kind}>{a.message}</li>)}</ul>}
-          <p className="text-xs text-text-3">Méthode : {fc?.level === "ml" ? `modèle ML ${fc.model_version}` : "statistiques (niveau 0)"} — {d.followers} acheteur(s) suivent ce flux, {d.linkedNeeds} besoin(s) le comptent.</p>
+          <p className="text-xs text-text-3">Méthode : {fc?.level === "ml" ? `modèle ML ${fc.model_version}` : "statistiques (niveau 0)"} — {d.followers} acheteur(s) suivent cette source, {d.linkedNeeds} besoin(s) la comptent.</p>
         </Card>
         <Card>
           <h2 className="mb-2 font-semibold">Ce que voient les acheteurs</h2>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-            {([["Régularité", buyerView.category], ["Profil", buyerView.profile], ["Volume", buyerView.volume], ["Prochain dépôt", buyerView.nextWindow], ["Tendance", buyerView.trend], ["Conformité", buyerView.conformity]] as [string, string | undefined][])
+            {([["Fiabilité de la source", buyerView.category], ["Profil", buyerView.profile], ["Volume", buyerView.volume], ["Prochain dépôt", buyerView.nextWindow], ["Tendance", buyerView.trend], ["Conformité", buyerView.conformity]] as [string, string | undefined][])
               .filter(([, v]) => v)
               .map(([k, v]) => <div key={k} className="contents"><dt className="text-text-2">{k}</dt><dd>{v}</dd></div>)}
           </dl>
@@ -55,13 +55,13 @@ export default async function Page({ params, searchParams }: { params: Promise<{
 
       {fc && fc.factors && fc.factors.length > 0 && (
         <Card>
-          <h2 className="mb-2 font-semibold">Détail du score</h2>
+          <h2 className="mb-2 font-semibold">Détail de la fiabilité</h2>
           <ul className="grid gap-2 text-sm sm:grid-cols-2">
             {fc.factors.map((f) => (
               <li key={f.key}><strong>{f.label}</strong> : {Math.round(f.value * f.weight)} / {f.weight} — <span className="text-text-2">{f.explain}</span></li>
             ))}
           </ul>
-          <p className="mt-2 text-xs"><Link href="/aide/radar" className="underline">Comment est calculé ce score ?</Link></p>
+          <p className="mt-2 text-xs"><Link href="/aide/radar" className="underline">Comment est calculée la fiabilité ?</Link></p>
         </Card>
       )}
 
@@ -71,7 +71,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <form action={updateFlowAction} className="flex flex-col gap-3">
             <input type="hidden" name="id" value={flow.id} />
             <input type="hidden" name="declare" value="1" />
-            <Field label="Nom du flux" htmlFor="f-label"><Input id="f-label" name="label" defaultValue={flow.label} maxLength={120} /></Field>
+            <Field label="Nom de la source" htmlFor="f-label"><Input id="f-label" name="label" defaultValue={flow.label} maxLength={120} /></Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Rythme habituel" htmlFor="f-freq">
                 <Select id="f-freq" name="frequency" defaultValue={flow.declared?.frequency ?? ""}>
@@ -108,7 +108,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <form action={updateFlowAction} className="mt-2">
             <input type="hidden" name="id" value={flow.id} />
             <input type="hidden" name="status" value="archive" />
-            <Button variant="ghost">Archiver ce flux</Button>
+            <Button variant="ghost">Archiver cette source</Button>
           </form>
         </Card>
         <Card>
@@ -125,8 +125,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       </div>
 
       <Card>
-        <h2 className="mb-2 font-semibold">Lots du flux</h2>
-        {d.lots.length === 0 ? <p className="text-sm text-text-2">{flow.demo ? "Flux de démonstration : historique généré, sans lots réels." : "Aucun lot."}</p> : (
+        <h2 className="mb-2 font-semibold">Lots de cette source</h2>
+        {d.lots.length === 0 ? <p className="text-sm text-text-2">{flow.demo ? "Source de démonstration : historique généré, sans lots réels." : "Aucun lot."}</p> : (
           <ul className="flex flex-col gap-1 text-sm">
             {d.lots.map((l) => (
               <li key={l.id}><Link href={`/app/vendre/lots/${l.id}`} className="underline">{l.reference}</Link> — {l.title} — {weight(l.estimated_weight_kg)} <Badge>{l.status}</Badge> {!l.confirmed && <Badge tone="warning">rattachement à confirmer</Badge>}</li>

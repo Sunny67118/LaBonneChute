@@ -8,8 +8,9 @@ import { useEffect, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { CircleCheck, X } from "lucide-react";
 import { duration, ease } from "@/lib/motion";
+import { undoAction } from "@/app/actions/flows";
 
-type T = { id: number; text: string };
+type T = { id: number; text: string; undo?: string };
 const LIFETIME = 6000;
 
 export function pushToast(text: string) {
@@ -24,8 +25,9 @@ export function Toaster() {
   useEffect(() => {
     const ok = sp.get("ok");
     if (!ok) return;
+    const undo = sp.get("annuler") ?? undefined;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronisation avec l'URL après une action serveur
-    setItems((l) => (l.some((x) => x.text === ok) ? l : [...l.slice(-2), { id: Date.now(), text: ok }]));
+    setItems((l) => (l.some((x) => x.text === ok) ? l : [...l.slice(-2), { id: Date.now(), text: ok, undo }]));
   }, [sp, path]);
 
   useEffect(() => {
@@ -58,6 +60,12 @@ export function Toaster() {
                 <CircleCheck className="mt-0.5 h-5 w-5 shrink-0 text-success" aria-hidden />
                 <p className="text-sm">{t.text}</p>
               </div>
+              {t.undo && (
+                <form action={undoAction} className="px-3.5 pb-3">
+                  <input type="hidden" name="token" value={t.undo} />
+                  <button className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold hover:bg-bg-3">Annuler</button>
+                </form>
+              )}
               <button type="button" onClick={() => setItems((l) => l.filter((x) => x.id !== t.id))} className="absolute right-2 top-2 grid h-8 w-8 place-items-center rounded-lg text-text-2 hover:bg-bg-3" aria-label="Fermer">
                 <X className="h-4 w-4" aria-hidden />
               </button>

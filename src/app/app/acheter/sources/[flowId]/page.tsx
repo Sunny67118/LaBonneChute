@@ -18,7 +18,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   if (!s) notFound();
   const v = s.view;
   const rows: [string, string | undefined][] = [
-    ["Régularité", v.category],
+    ["Fiabilité de la source", v.category],
     ["Profil", v.profile],
     ["Dépôts passés", v.deposits],
     ["Volume habituel", v.volume],
@@ -57,7 +57,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <ul className="mt-3 flex flex-col gap-1 text-xs text-text-2">
           {v.notes.map((n) => <li key={n}>{n}</li>)}
         </ul>
-        <p className="mt-3 text-sm"><Link href="/aide/radar" className="underline">Comment est calculé ce score ?</Link></p>
+        <p className="mt-3 text-sm"><Link href="/aide/radar" className="underline">Comment est calculée la fiabilité ?</Link></p>
       </Card>
       {v.forecastLocked && <ForecastLocked compact canChange={ctx.role === "owner"} title="Prochain dépôt et volumes prévus" />}
       <Card>

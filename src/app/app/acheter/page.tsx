@@ -12,6 +12,10 @@ import { toggleAlertAction } from "@/app/actions/misc";
 import { eur, materialLabel, num } from "@/lib/format";
 import { nowMs } from "@/lib/time";
 import { buyerSteps } from "@/lib/tx-steps";
+import { canForecast } from "@/server/forecast-access";
+import { listNeeds } from "@/server/supply";
+import { getNumber } from "@/server/settings";
+import { TrafficLight, verdictLevel } from "@/components/supply/verdict";
 
 export const metadata = { title: "Acheter — tableau de bord" };
 
@@ -19,7 +23,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const sp = await searchParams;
   const ctx = await requireOrg();
   const org = ctx.org;
-  const [d, impact, both] = await Promise.all([buyDashboard(org), impactLines({ orgId: org.id, role: "buyer" }), org.can_sell ? sellDashboard(org) : Promise.resolve(null)]);
+  const [d, impact, both, forecast] = await Promise.all([buyDashboard(org), impactLines({ orgId: org.id, role: "buyer" }), org.can_sell ? sellDashboard(org) : Promise.resolve(null), canForecast(org.id)]);
+  const [needs, target] = forecast ? await Promise.all([listNeeds(org.id), getNumber("coverage_target_probability")]) : [[], 0.9];
   const first = ctx.user.full_name?.split(" ")[0];
   const frequent = [...new Set([...d.alerts.map((a) => a.material), "acier", "bois", "aluminium", "plastique"])].slice(0, 5);
   return (
@@ -33,6 +38,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       {both && <Overview labels={last12Months().map((m) => m.label)} sell={{ netCents: both.totals.netCents, gainCents: both.totals.gainCents, series: both.series.map((m) => m.gainCents) }} buy={{ savedCents: d.totals.savedCents, openCount: d.totals.openCount, series: d.series.map((m) => m.savedCents) }} />}
 
       <NextActionCard a={d.next} />
+
+      {/* Mon approvisionnement (N3) : un verdict par besoin, accessible en un clic */}
+      {needs.length > 0 && (
+        <Section title="Mon approvisionnement" action={<Link href="/app/acheter/approvisionnement" className="text-sm font-semibold text-accent">Tout voir</Link>}>
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {needs.slice(0, 6).map((n) => (
+              <li key={n.id}>
+                <Link href={`/app/acheter/approvisionnement/${n.id}`} className="flex h-full flex-col gap-1.5 rounded-xl border border-line bg-bg-2 p-3 text-sm hover:border-line-strong">
+                  <span className="font-semibold">{n.name}</span>
+                  <TrafficLight level={verdictLevel(n.coverage?.probability, target, (n.coverage?.sources.length ?? 0) > 0)} size="sm" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {/* Recherche rapide */}
       <section aria-label="Recherche rapide" className="grain blueprint rounded-[20px] border border-line bg-bg-2 p-4 sm:p-6">

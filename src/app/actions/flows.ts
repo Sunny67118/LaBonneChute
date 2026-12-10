@@ -11,6 +11,7 @@ import { NeedSchema, deleteNeed, linkFlow, saveNeed } from "@/server/supply";
 import { activateModel, deactivateModels, runFlowJobs } from "@/server/flow-jobs";
 import { UserError } from "@/lib/errors";
 import { isDemoMode } from "@/lib/demo";
+import { APPRO_VIEW_COOKIE } from "@/lib/appro-view";
 
 const ALERT_KEYS = ["missing", "regularity", "new_source", "coverage", "dominant"] as const;
 
@@ -73,7 +74,10 @@ export async function linkFlowAction(fd: FormData) {
     await linkFlow(ctx.org.id, needId, str(fd, "flow_id"), str(fd, "on") === "1");
     const db = await getDb();
     await db.query("delete from need_coverage_runs where need_id = $1 and scenario is null", [needId]);
-    return withOk(`/app/acheter/approvisionnement/${needId}`, str(fd, "on") === "1" ? "Source rattachée au besoin." : "Source retirée du besoin.");
+    const on = str(fd, "on") === "1";
+    // Retour immédiat + « Annuler » (N3) : le jeton décrit l'état à rétablir, revérifié côté serveur.
+    const undo = `link|${needId}|${str(fd, "flow_id")}|${on ? "0" : "1"}`;
+    return `${withOk(`/app/acheter/approvisionnement/${needId}`, on ? "Source ajoutée à votre besoin." : "Source retirée de votre besoin.")}&annuler=${encodeURIComponent(undo)}`;
   });
 }
 
@@ -159,5 +163,37 @@ export async function radarAdminAction(fd: FormData) {
       await audit("radar.flag", { userId: ctx.user.id, details: { on } });
       return withOk("/admin/radar", on ? "Prévision ML activée." : "Prévision ML coupée : statistiques seules.");
     }
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Simplification (N3) : vue Simple / Détaillée mémorisée, annulation de la dernière action
+// ---------------------------------------------------------------------------------------------
+
+export async function setApproViewAction(fd: FormData) {
+  await requireOrg();
+  const mode = z.enum(["simple", "detaille"]).parse(str(fd, "mode"));
+  const { cookies } = await import("next/headers");
+  (await cookies()).set(APPRO_VIEW_COOKIE, mode, { path: "/app", maxAge: 365 * 86400, sameSite: "lax", httpOnly: true });
+  const back = str(fd, "back");
+  const target = back.startsWith("/app/") ? back : "/app/acheter/approvisionnement";
+  revalidatePath(target);
+  const { redirect } = await import("next/navigation");
+  redirect(target);
+}
+
+/** Jeton d'annulation porté par le toast (« Annuler ») : `link|<besoin>|<source>|<0|1>` = état à rétablir. */
+const UndoSchema = z.tuple([z.literal("link"), z.uuid(), z.uuid(), z.enum(["0", "1"])]);
+
+export async function undoAction(fd: FormData) {
+  const ctx = await requireOrg();
+  const parsed = UndoSchema.safeParse(str(fd, "token").split("|"));
+  if (!parsed.success) throw new UserError("Annulation impossible.");
+  const [, needId, flowId, on] = parsed.data;
+  await runAction(`/app/acheter/approvisionnement/${needId}`, async () => {
+    await linkFlow(ctx.org.id, needId, flowId, on === "1");
+    const db = await getDb();
+    await db.query("delete from need_coverage_runs where need_id = $1 and scenario is null", [needId]);
+    return withOk(`/app/acheter/approvisionnement/${needId}`, "Action annulée.");
   });
 }

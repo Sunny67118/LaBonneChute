@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Card, PageHeader } from "@/components/ui";
 import { REGULARITY_WEIGHTS } from "@/lib/forecast/stats";
 
-export const metadata = { title: "Comment est calculé le score de régularité ?" };
+export const metadata = { title: "Comment sont calculés la fiabilité et le verdict ?" };
 
 const FACTORS: [keyof typeof REGULARITY_WEIGHTS, string, string][] = [
   ["intervals", "Régularité des intervalles", "Les dépôts arrivent-ils à intervalles semblables ? Plus l'écart entre deux dépôts varie, moins de points."],
@@ -17,7 +17,7 @@ const FACTORS: [keyof typeof REGULARITY_WEIGHTS, string, string][] = [
 export default function Page() {
   return (
     <div className="flex max-w-3xl flex-col gap-4">
-      <PageHeader title="Comment est calculé le score de régularité ?" subtitle="Une formule publique sur 100 points, et des prévisions toujours données en fourchette." />
+      <PageHeader title="Comment sont calculés la fiabilité et le verdict ?" subtitle="Une formule publique sur 100 points (« fiabilité de la source »), et des prévisions toujours données du cas prudent au cas favorable." />
       <Card>
         <h2 className="mb-2 font-semibold">Le score sur 100</h2>
         <ul className="flex flex-col gap-2 text-sm">

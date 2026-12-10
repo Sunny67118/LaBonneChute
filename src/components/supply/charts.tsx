@@ -38,7 +38,7 @@ export function CoverageChart({
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => f * max);
   return (
     <figure className="flex flex-col gap-2">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Couverture cumulée prévue par source, fourchette 8 cas sur 10 et besoin cumulé">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Couverture cumulée prévue par source, du cas prudent au cas favorable, et besoin cumulé">
         {ticks.map((t) => (
           <g key={t}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="var(--grid-line)" />
@@ -61,14 +61,14 @@ export function CoverageChart({
           <span key={s.id} className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: SERIES_COLORS[k % SERIES_COLORS.length] }} />{s.label}</span>
         ))}
         <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 bg-danger" />Besoin cumulé</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-0 w-4 border-t border-dashed border-text-2" />Fourchette (8 cas sur 10)</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-0 w-4 border-t border-dashed border-text-2" />Entre le cas prudent et le cas favorable</span>
       </figcaption>
       <details className="text-sm">
         <summary className="cursor-pointer text-text-2">Voir les valeurs en tableau</summary>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full text-left text-xs">
             <caption className="sr-only">Couverture cumulée par semaine</caption>
-            <thead><tr><th scope="col" className="py-1 pr-3">Semaine du</th><th scope="col" className="pr-3">Besoin cumulé</th><th scope="col" className="pr-3">Prévu (médiane)</th><th scope="col">Fourchette 8 cas sur 10</th></tr></thead>
+            <thead><tr><th scope="col" className="py-1 pr-3">Semaine du</th><th scope="col" className="pr-3">Besoin cumulé</th><th scope="col" className="pr-3">Cas probable</th><th scope="col">Cas prudent – cas favorable</th></tr></thead>
             <tbody>
               {weeks.map((w, i) => (
                 <tr key={w} className="border-t border-line">
@@ -107,7 +107,7 @@ export function FlowChart({ history, forecast }: { history: { week: string; qty_
           return (
             <g key={it.week}>
               <rect x={x0 + bw * 0.15} y={y(it.v)} width={bw * 0.7} height={Math.max(0, H - PAD.b - y(it.v))} fill={it.f ? "var(--info)" : "var(--accent-sell)"} fillOpacity={it.f ? 0.45 : 0.8}>
-                <title>{`${dayLabel(it.week)} : ${fmtQty(it.v)}${it.f ? ` (prévision, ${fmtQty(it.lo ?? 0)} – ${fmtQty(it.hi ?? 0)})` : ""}`}</title>
+                <title>{`${dayLabel(it.week)} : ${fmtQty(it.v)}${it.f ? ` (prévision : cas prudent ${fmtQty(it.lo ?? 0)}, cas favorable ${fmtQty(it.hi ?? 0)})` : ""}`}</title>
               </rect>
               {it.f && it.hi != null && <line x1={x0 + bw / 2} x2={x0 + bw / 2} y1={y(it.hi)} y2={y(it.lo ?? 0)} stroke="var(--text-2)" strokeWidth="1" />}
             </g>
@@ -119,7 +119,7 @@ export function FlowChart({ history, forecast }: { history: { week: string; qty_
       </svg>
       <figcaption className="flex flex-wrap gap-4 text-xs text-text-2">
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-accent-sell" />Déposé</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-info/50" />Prévu (médiane, trait : 8 cas sur 10)</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-info/50" />Prévu (cas probable ; trait : du cas prudent au cas favorable)</span>
       </figcaption>
     </figure>
   );
