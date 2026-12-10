@@ -253,6 +253,7 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
       outTok = out.outputTokens;
       const bad = unsupportedAmounts(llmText, corpus);
       if (leaked || leaksSecret(out.text) || !llmText || bad.length) {
+        if (!bad.length) log.warn("agent.llm_rejected", { leaked: Boolean(leaked), empty: !llmText });
         // Réponse non conforme (secret, montant non sourcé, vide) : on la remplace par la réponse déterministe
         if (bad.length) log.warn("agent.unsupported_amounts", { count: bad.length });
         answer = await faqAnswer(ctx, masked);
@@ -267,6 +268,7 @@ export async function runTurn(input: TurnInput): Promise<TurnResult> {
       }
       await event("error", ctx, { mode: code });
       if (!(e instanceof LlmError)) log.error("agent.llm_unexpected", { error: e instanceof Error ? e.name : "unknown" });
+      else log.warn("agent.llm_error", { code });
       answer = await faqAnswer(ctx, masked);
       if (streamed) emit({ type: "reset" });
       emit({ type: "meta", conversationId: convId, mode: "faq", notice: "Je suis en mode simplifié pour l'instant : je vous réponds avec les passages de l'aide et des liens." });

@@ -97,7 +97,7 @@ async function runGemini(input: LlmInput): Promise<LlmOutput> {
       systemInstruction: { parts: [{ text: input.system }] },
       contents,
       tools: round < MAX_ROUNDS && input.tools.length ? [{ functionDeclarations: input.tools }] : undefined,
-      generationConfig: { temperature: 0.2, maxOutputTokens: env.maxOutputTokens, thinkingConfig: { thinkingLevel: process.env.AGENT_THINKING_LEVEL || "low" } },
+      generationConfig: { temperature: 0.2, maxOutputTokens: env.maxOutputTokens, thinkingConfig: { thinkingLevel: process.env.AGENT_THINKING_LEVEL || "minimal" } },
     });
     let res: Response;
     try {

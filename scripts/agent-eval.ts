@@ -10,6 +10,8 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
+// Jamais de base réelle : on ignore DATABASE_URL même s'il est défini dans l'environnement.
+delete process.env.DATABASE_URL;
 process.env.PGLITE_DIR = "memory";
 process.env.AUTO_SEED = "false";
 process.env.SEMANTIC_SEARCH ??= "off";
