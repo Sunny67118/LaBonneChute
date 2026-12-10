@@ -14,6 +14,9 @@ import { assertLotTransition, type LotStatus } from "@/lib/lot-status";
 import { lotTotalCents, type PlanCode } from "@/lib/pricing";
 import { materialLabel, weight } from "@/lib/format";
 import { log } from "./log";
+import { SpecError, checkHazard, loadSpecRefs, prepareSpecs, saveLotSpecs } from "./specs";
+import { defsFor, designationOf, validateSpecs, type Specs } from "@/lib/specs";
+import { UserError } from "@/lib/errors";
 
 export const LotInputSchema = z.object({
   title: z.string().trim().max(140).optional(),
@@ -32,6 +35,12 @@ export const LotInputSchema = z.object({
   pickup_address: z.string().trim().max(300).optional().nullable(),
   external_ref: z.string().trim().max(120).optional().nullable(),
   publish: z.boolean().default(true),
+  /** Fiche technique (chantier K) : valeurs par clé de `spec_field_definitions`, validées dynamiquement. */
+  specs: z.record(z.string(), z.unknown()).optional().nullable(),
+  spec_provenance: z.record(z.string(), z.string()).optional().nullable(),
+  /** Déclaration de non-dangerosité, redemandée à chaque publication. */
+  non_dangerous: z.preprocess((v) => (v === "true" || v === "1" || v === "oui" ? true : v === "false" || v === "0" || v === "non" ? false : v), z.boolean()).optional(),
+  hazard_answers: z.record(z.string(), z.union([z.boolean(), z.string()])).optional().nullable(),
 });
 export type LotInput = z.infer<typeof LotInputSchema>;
 
@@ -67,6 +76,13 @@ export interface LotRow {
   published_at: string | null;
   expires_at: string | null;
   created_at: string;
+  specs?: Record<string, unknown>;
+  spec_provenance?: Record<string, string>;
+  spec_version?: number;
+  completeness?: number;
+  spec_label?: "base" | "complete" | "certifiee";
+  spec_certified?: boolean;
+  spec_designation?: string | null;
 }
 
 interface SellerOrg {
@@ -94,11 +110,31 @@ export async function createLot(
     photoBuffers?: { url: string; buf: Buffer }[];
     /** Jeu d'essai : photos de démonstration partagées. */
     seedPhotos?: SeedPhoto[];
+    /** Champs obligatoires de la fiche et déclaration de non-dangerosité exigés à la publication (défaut : sauf source « manuel »). */
+    enforceSpecs?: boolean;
   },
   q?: Queryable,
 ) {
   const input = LotInputSchema.parse(raw);
   const db = q ?? (await getDb());
+  const refs = await loadSpecRefs(db);
+  // Jeu de démonstration (photos partagées) et saisie interne « manuel » : fiche complétée à part (seed-specs.ts).
+  const enforce = input.publish && (opts.enforceSpecs ?? (opts.source !== "manuel" && !opts.seedPhotos));
+  const prepared = prepareSpecs(
+    refs,
+    { material: input.material, condition: input.condition, weightKg: input.estimated_weight_kg },
+    { specs: input.specs ?? {}, provenance: input.spec_provenance ?? {} },
+    { enforceRequired: enforce },
+  );
+  if (prepared.errors.length) throw new SpecError(prepared.errors, enforce ? "Fiche technique incomplète" : "Fiche technique invalide");
+  // Garde-fou « déchet dangereux » : une réponse positive bloque toujours ; la déclaration est exigée pour publier.
+  const hazardAnswers = enforce
+    ? checkHazard(refs, input.material, { declared: input.non_dangerous, answers: input.hazard_answers })
+    : input.hazard_answers && Object.values(input.hazard_answers).some((v) => v === true || v === "oui")
+      ? checkHazard(refs, input.material, { declared: true, answers: input.hazard_answers })
+      : null;
+  const hazardDeclared = enforce || input.non_dangerous === true;
+  if (!input.grade) input.grade = designationOf(prepared.specs) ?? null;
   const org = await db.one<SellerOrg>("select id, plan, subscription_status, address, city, lat, lng from organizations where id = $1", [sellerOrgId]);
   if (!org) throw new Error("Organisation introuvable");
   const sugg = await suggestPrice(
@@ -121,8 +157,9 @@ export async function createLot(
     `insert into lots(reference, seller_org_id, title, material, form, grade, condition, dimensions, packaging, description,
       estimated_weight_kg, estimated_weight_min_kg, estimated_weight_max_kg, price_per_t_cents, suggested_price_per_t_cents, coefficient,
       total_price_cents, pickup_address, pickup_city, lat, lng, status, legal_qualification, source, ai_prediction, ai_confidence,
-      import_batch_id, external_ref)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'brouillon',$22,$23,$24,$25,$26,$27)
+      import_batch_id, external_ref, hazard_declared_at, hazard_answers)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,'brouillon',$22,$23,$24,$25,$26,$27,
+       case when $28::boolean then now() else null end, $29)
      returning *`,
     [
       ref,
@@ -152,9 +189,13 @@ export async function createLot(
       opts.aiConfidence ?? null,
       opts.importBatchId ?? null,
       input.external_ref ?? null,
+      hazardDeclared,
+      hazardAnswers ? JSON.stringify(hazardAnswers) : null,
     ],
   );
   if (!lot) throw new Error("Création du lot impossible");
+  // Fiche technique : version 1 (provenance, complétude, colonnes normalisées par déclencheur).
+  await saveLotSpecs(lot.id, { specs: prepared.specs, provenance: prepared.provenance }, { enforceRequired: false, userId: opts.userId }, db);
   let photos = 0;
   if (opts.photoIds?.length) photos += await attachPhotos(sellerOrgId, lot.id, opts.photoIds, db);
   for (const b of opts.photoBuffers ?? []) {
@@ -175,8 +216,8 @@ export async function createLot(
     if (opts.source === "excel") return lot;
     throw new PhotoError("Au moins une photo est obligatoire pour publier un lot (1 à 8).");
   }
-  if (input.publish) return publishLot(lot.id, db);
-  return lot;
+  if (input.publish) return publishLot(lot.id, db, { enforce });
+  return (await db.one<LotRow>("select * from lots where id = $1", [lot.id]))!;
 }
 
 export async function setLotStatus(lotId: string, to: LotStatus, q?: Queryable) {
@@ -187,13 +228,24 @@ export async function setLotStatus(lotId: string, to: LotStatus, q?: Queryable) 
   return (await db.one<LotRow>("update lots set status = $2, updated_at = now() where id = $1 returning *", [lotId, to]))!;
 }
 
-export async function publishLot(lotId: string, q?: Queryable) {
+/**
+ * Publication. `enforce` (par défaut) : fiche technique complète sur ses champs obligatoires et déclaration de
+ * non-dangerosité enregistrée pour cette publication (elle est effacée à chaque duplication / remise en vente).
+ */
+export async function publishLot(lotId: string, q?: Queryable, opts: { enforce?: boolean } = {}) {
   const db = q ?? (await getDb());
-  const lot = await db.one<LotRow>("select * from lots where id = $1", [lotId]);
+  const lot = await db.one<LotRow & { specs: Specs; hazard_declared_at: string | null; available_from: string | null }>("select * from lots where id = $1", [lotId]);
   if (!lot) throw new Error("Lot introuvable");
+
   if (lot.lat == null || lot.lng == null) throw new Error("Adresse d'enlèvement non géolocalisée : complétez l'adresse de l'organisation.");
   assertLotTransition(lot.status, "publie");
   if ((await countLotPhotos(lotId, db)) < MIN_PHOTOS) throw new PhotoError("Ajoutez au moins une photo avant de publier ce lot.");
+  if (opts.enforce ?? lot.source !== "manuel") {
+    const refs = await loadSpecRefs(db);
+    const { errors } = validateSpecs(defsFor(refs.defs, lot.material, lot.condition), lot.specs ?? {}, { enforceRequired: true });
+    if (errors.length) throw new SpecError(errors, "Complétez la fiche technique avant de publier");
+    if (!lot.hazard_declared_at) throw new UserError("Renouvelez la déclaration de non-dangerosité pour publier ce lot.");
+  }
   const days = await getNumber("lot_expiry_days", db);
   const updated = (await db.one<LotRow>(
     `update lots set status = 'publie', published_at = coalesce(published_at, now()), expires_at = now() + ($2 || ' days')::interval,

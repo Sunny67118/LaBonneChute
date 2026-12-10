@@ -38,16 +38,16 @@ export async function callGemini(input: ProviderInput): Promise<ProviderCall> {
   const models = [...new Set([geminiModel(), fallbackModel()])];
   const body = (thinking: boolean) =>
     JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      systemInstruction: { parts: [{ text: input.task?.system ?? SYSTEM_PROMPT }] },
       contents: [
         {
           role: "user",
-          parts: [...input.images.map((img) => ({ inline_data: { mime_type: img.mediaType, data: img.base64 } })), { text: userText(input.images.length, input.context) }],
+          parts: [...input.images.map((img) => ({ inline_data: { mime_type: img.mediaType, data: img.base64 } })), { text: input.task?.text ?? userText(input.images.length, input.context) }],
         },
       ],
       generationConfig: {
         responseMimeType: "application/json",
-        responseJsonSchema: ANALYSIS_JSON_SCHEMA,
+        responseJsonSchema: input.task?.schema ?? ANALYSIS_JSON_SCHEMA,
         temperature: 0.2,
         maxOutputTokens: 4096,
         ...(thinking ? { thinkingConfig: { thinkingLevel: process.env.GEMINI_THINKING_LEVEL || "medium" } } : {}),

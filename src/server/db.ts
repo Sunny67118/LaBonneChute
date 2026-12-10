@@ -123,6 +123,9 @@ export async function migrate(db: Db) {
     await db.exec(readFileSync(path.join(dir, f), "utf8"));
     await db.query("insert into schema_migrations(name) values ($1)", [f]);
   }
+  // Référentiels matières initiaux (chantier K) : copiés une fois, ensuite administrables.
+  const { ensureSpecReferentials } = await import("./specs");
+  await ensureSpecReferentials(db);
 }
 
 async function seedIfEmpty(db: Db) {
@@ -138,9 +141,12 @@ async function seedIfEmpty(db: Db) {
 async function seedExtra(db: Db) {
   if (!isDemoMode()) return;
   const { seedExtraIfMissing } = await import("./seed-extra");
+  const { seedDemoSpecsIfMissing } = await import("./seed-specs");
   await db.tx(async (q) => {
     await q.query("select pg_advisory_xact_lock(724520)");
     await seedExtraIfMissing(q);
+    // Fiches techniques de démonstration (chantier K) : complète aussi les bases déjà en service.
+    await seedDemoSpecsIfMissing(q);
   });
 }
 

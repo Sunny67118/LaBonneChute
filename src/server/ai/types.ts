@@ -3,6 +3,8 @@ export interface ProviderInput {
   context?: string;
   /** Horodatage (ms) au-delà duquel on abandonne : délai global ≈ 25 s, nouvelles tentatives comprises. */
   deadline: number;
+  /** Autre tâche que la reconnaissance d'un lot (ex. lecture d'un certificat matière) : consigne et schéma JSON propres. */
+  task?: { system: string; schema: object; text: string };
 }
 
 export interface ProviderCall {

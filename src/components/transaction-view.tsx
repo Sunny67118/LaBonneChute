@@ -13,6 +13,8 @@ import { MessageThread } from "./message-thread";
 import { dateFr, eur, num, weight } from "@/lib/format";
 import { confirmReceptionAction, markDeliveredAction, openDisputeAction, rateAction } from "@/app/actions/transactions";
 import { ProfileLink } from "./profile/profile-link";
+import { loadSpecRefs } from "@/server/specs";
+import { defsFor, formatSpecValue, isFilled, type Specs } from "@/lib/specs";
 
 export async function TransactionView({ txId, org, role }: { txId: string; org: Org; role: "buyer" | "seller" }) {
   const db = await getDb();
@@ -37,6 +39,8 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
   const canDispute = ["paye", "a_retirer", "livre", "receptionne"].includes(tx.status) && !tx.released_at;
   const canRate = ["libere", "rembourse_partiel", "receptionne"].includes(tx.status) && !myRating;
   const steps = txSteps(tx.status, tx.logistics);
+  const snap = (tx as unknown as { spec_snapshot: { version: number; material: string; specs: Specs } | null }).spec_snapshot;
+  const snapDefs = snap ? defsFor((await loadSpecRefs()).defs, snap.material).filter((d) => isFilled(snap.specs[d.key])) : [];
   const escrow: EscrowState = tx.status === "en_attente_paiement" || tx.status === "annule" ? "pending" : tx.status === "libere" ? "released" : tx.status.startsWith("rembourse") ? "refunded" : "held";
   const hints = [tx.paid_at ? dateFr(tx.paid_at) : undefined, tx.logistics === "enlevement" && tx.pickup_slot ? dateFr(tx.pickup_slot, true) : undefined, tx.received_at ? dateFr(tx.received_at) : undefined, tx.released_at ? dateFr(tx.released_at) : undefined];
   const docItems = docs.map((d) => ({
@@ -152,7 +156,24 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
               <form action={openDisputeAction} className="mt-3 flex flex-col gap-3" encType="multipart/form-data">
                 <input type="hidden" name="tx_id" value={tx.id} />
                 <input type="hidden" name="back" value={back} />
-                <Field label="Que se passe-t-il ?" htmlFor="r"><Textarea id="r" name="reason" required minLength={10} /></Field>
+                <Field label="Type de problème" htmlFor="dk">
+                  <Select id="dk" name="kind" defaultValue={snap ? "conformite" : "general"}>
+                    <option value="conformite">La matière reçue diffère de la fiche technique</option>
+                    <option value="general">Autre problème (quantité, enlèvement, livraison…)</option>
+                  </Select>
+                </Field>
+                {snap && snapDefs.length > 0 && (
+                  <fieldset className="flex flex-col gap-1 text-sm">
+                    <legend className="mb-1 font-semibold">Points non conformes à la fiche figée à l&apos;achat (version {snap.version})</legend>
+                    {snapDefs.slice(0, 20).map((d) => (
+                      <label key={d.key} className="flex items-start gap-2">
+                        <input type="checkbox" name="nonconform" value={d.key} className="mt-0.5 h-4 w-4 accent-[var(--accent)]" />
+                        <span>{d.label_fr} : <span className="text-text-2">{formatSpecValue(d, snap.specs[d.key])}</span></span>
+                      </label>
+                    ))}
+                  </fieldset>
+                )}
+                <Field label="Que se passe-t-il ? (constats, mesures)" htmlFor="r"><Textarea id="r" name="reason" required minLength={10} /></Field>
                 <Field label="Photos (facultatif)" htmlFor="ph"><Input id="ph" name="photos" type="file" accept="image/*" multiple /></Field>
                 <Button type="submit" variant="danger">Ouvrir un litige</Button>
               </form>

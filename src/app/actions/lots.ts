@@ -9,6 +9,18 @@ import { lotTotalCents } from "@/lib/pricing";
 import { audit } from "@/server/notify";
 import { BusinessError } from "@/server/transactions";
 import { MAX_PHOTOS, MIN_PHOTOS } from "@/server/photos";
+import { saveTemplate } from "@/server/spec-templates";
+import { checkHazard, loadSpecRefs } from "@/server/specs";
+
+/** Champ JSON d'un formulaire (objet attendu) ; altéré ou absent → objet vide. */
+function jsonObj(fd: FormData, k: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(str(fd, k) || "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
 
 export async function declareLotAction(fd: FormData) {
   const ctx = await requireOrg();
@@ -40,10 +52,26 @@ export async function declareLotAction(fd: FormData) {
         legal_qualification: str(fd, "legal_qualification") || undefined,
         pickup_address: str(fd, "pickup_address") || null,
         publish,
+        specs: jsonObj(fd, "specs"),
+        spec_provenance: jsonObj(fd, "spec_provenance") as Record<string, string>,
+        non_dangerous: str(fd, "non_dangerous") === "1",
+        hazard_answers: jsonObj(fd, "hazard_answers") as Record<string, boolean>,
       },
       { source: "photo", aiPrediction: prediction, aiConfidence: prediction?.confiance, userId: ctx.user.id, photoIds },
       q,
     ));
+    if (str(fd, "save_template") === "1") {
+      await saveTemplate(ctx.org.id, {
+        name: str(fd, "template_name") || `${lot.title}`.slice(0, 80),
+        material: lot.material,
+        form: lot.form,
+        grade: lot.grade,
+        condition: lot.condition,
+        packaging: lot.packaging,
+        specs: lot.specs ?? {},
+        spec_provenance: lot.spec_provenance ?? {},
+      });
+    }
     // Journal d'amélioration : on garde la correction faite par l'usine (si consentement → prediction_id présent)
     const predictionId = str(fd, "prediction_id");
     if (predictionId) {
@@ -107,7 +135,17 @@ export async function lotStatusAction(fd: FormData) {
   const to = str(fd, "to");
   await runAction(`/app/vendre/lots/${id}`, async () => {
     const lot = await ownLot(id, ctx.org.id);
-    if (to === "publie") await publishLot(lot.id);
+    if (to === "publie") {
+      // Déclaration de non-dangerosité renouvelée à chaque (re)publication.
+      const refs = await loadSpecRefs();
+      const answers = Object.fromEntries(refs.hazards.map((h) => [h.code, str(fd, `hazard_${h.code}`) === "oui"]));
+      const checked = checkHazard(refs, lot.material, { declared: str(fd, "non_dangerous") === "1", answers });
+      const db = await getDb();
+      await db.tx(async (q) => {
+        await q.query("update lots set hazard_declared_at = now(), hazard_answers = $2 where id = $1", [lot.id, JSON.stringify(checked)]);
+        await publishLot(lot.id, q, { enforce: true });
+      });
+    }
     else if (to === "annule" || to === "brouillon") await setLotStatus(lot.id, to);
     else throw new BusinessError("Action non autorisée.");
     await audit(`lot.${to}`, { userId: ctx.user.id, orgId: ctx.org.id, targetType: "lot", targetId: id });

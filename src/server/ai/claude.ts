@@ -39,14 +39,14 @@ export async function callClaude(input: ProviderInput): Promise<ProviderCall> {
     const res = await client.messages.create({
       model,
       max_tokens: 16000,
-      system: SYSTEM_PROMPT,
-      output_config: { format: { type: "json_schema", schema: forClaude(ANALYSIS_JSON_SCHEMA) as Record<string, unknown> }, effort: "medium" },
+      system: input.task?.system ?? SYSTEM_PROMPT,
+      output_config: { format: { type: "json_schema", schema: forClaude(input.task?.schema ?? ANALYSIS_JSON_SCHEMA) as Record<string, unknown> }, effort: "medium" },
       messages: [
         {
           role: "user",
           content: [
             ...input.images.map((img) => ({ type: "image" as const, source: { type: "base64" as const, media_type: img.mediaType, data: img.base64 } })),
-            { type: "text" as const, text: userText(input.images.length, input.context) },
+            { type: "text" as const, text: input.task?.text ?? userText(input.images.length, input.context) },
           ],
         },
       ],

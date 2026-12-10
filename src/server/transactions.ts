@@ -11,6 +11,7 @@ import { declareTransaction } from "./trackdechets";
 import { UserError } from "@/lib/errors";
 import { appUrl, getStripe } from "./stripe";
 import { log } from "./log";
+import { specSnapshot } from "./specs";
 import { computeFees } from "@/lib/pricing";
 import { addBusinessDays, assertLotTransition, assertTxTransition, canReleasePayment, type LotStatus, type TxStatus } from "@/lib/lot-status";
 import { haversineKm } from "@/lib/geo";
@@ -134,6 +135,9 @@ export async function startPurchase(input: { lotId: string; buyerOrgId: string; 
         JSON.stringify(ent),
       ],
     );
+    // Fiche technique figée à la commande (pièce contractuelle en cas de litige de conformité).
+    const snap = await specSnapshot(lot.id, q);
+    if (snap) await q.query("update transactions set spec_snapshot = $2, spec_version = $3 where id = $1", [row!.id, JSON.stringify(snap), snap.version]);
     await moveLot(q, lot.id, "reserve");
     if (quote) {
       await q.query("insert into shipments(transaction_id, carrier_id, carrier_name, cost_cents, status) values ($1,$2,$3,$4,'devis')", [
@@ -289,18 +293,20 @@ export async function cancelPendingTransaction(txId: string) {
   });
 }
 
-export async function openDispute(input: { txId: string; orgId: string; userId: string; reason: string; photos: string[] }) {
+export async function openDispute(input: { txId: string; orgId: string; userId: string; reason: string; photos: string[]; kind?: "general" | "conformite"; nonconformKeys?: string[] }) {
   const db = await getDb();
   return db.tx(async (q) => {
     const cur = await q.one<TxRow>("select * from transactions where id = $1 for update", [input.txId]);
     if (!cur || (cur.buyer_org_id !== input.orgId && cur.seller_org_id !== input.orgId)) throw new BusinessError("Transaction introuvable");
     await moveTx(q, input.txId, "litige");
     await moveLot(q, cur.lot_id, "litige");
-    const d = await q.one<{ id: string }>("insert into disputes(transaction_id, opened_by_org_id, reason, photos) values ($1,$2,$3,$4) returning id", [
+    const d = await q.one<{ id: string }>("insert into disputes(transaction_id, opened_by_org_id, reason, photos, kind, nonconform_keys) values ($1,$2,$3,$4,$5,$6) returning id", [
       input.txId,
       input.orgId,
       input.reason,
       input.photos,
+      input.kind ?? "general",
+      input.nonconformKeys ?? [],
     ]);
     const other = cur.buyer_org_id === input.orgId ? cur.seller_org_id : cur.buyer_org_id;
     await notify(other, { kind: "dispute.opened", title: "Un litige a été ouvert", body: `Motif : ${input.reason}. Le paiement reste bloqué ; l'équipe La Bonne Chute va arbitrer.`, link: cur.buyer_org_id === input.orgId ? `/app/vendre/ventes/${cur.id}` : `/app/acheter/achats/${cur.id}`, email: true }, q);

@@ -51,6 +51,7 @@ interface TxFull {
   material: string;
   form: string | null;
   grade: string | null;
+  spec_snapshot: { designation: string | null; version: number; completeness: number } | null;
   condition: string;
   legal_qualification: string;
   estimated_weight_kg: string;
@@ -119,7 +120,8 @@ async function buildCession(t: TxFull, number: string) {
   b.subtitle("Matière cédée");
   b.kv([
     ["Désignation", t.title],
-    ["Matière / forme", `${materialLabel(t.material)}${t.form ? ` — ${t.form}` : ""}${t.grade ? ` — ${t.grade}` : ""}`],
+    ["Matière / forme", `${materialLabel(t.material)}${t.form ? ` — ${t.form}` : ""}${(t.spec_snapshot?.designation ?? t.grade) ? ` — ${t.spec_snapshot?.designation ?? t.grade}` : ""}`],
+    ["Fiche technique", t.spec_snapshot ? `Version ${t.spec_snapshot.version} figée à la commande (fiche renseignée à ${t.spec_snapshot.completeness} %)` : "—"],
     ["État", conditionLabel(t.condition)],
     ["Quantité estimée", weight(t.estimated_weight_kg)],
     ["Quantité réelle (pesée)", t.actual_weight_kg ? weight(t.actual_weight_kg) : "À compléter à la réception (la pesée fait foi)"],
@@ -169,7 +171,7 @@ async function buildInvoice(t: TxFull, number: string, to: "acheteur" | "vendeur
   b.gap();
   b.subtitle("Récapitulatif de la transaction (pour information)");
   b.kv([
-    ["Lot", `${t.lot_reference} — ${t.title}`],
+    ["Lot", `${t.lot_reference} — ${t.title}${t.spec_snapshot?.designation ? ` — ${t.spec_snapshot.designation}` : ""}${t.spec_snapshot ? ` (fiche technique v${t.spec_snapshot.version})` : ""}`],
     ["Prix du lot (payé au vendeur)", eur(t.lot_price_cents)],
     ["Frais de service acheteur", eur(t.buyer_fee_cents)],
     ["Livraison (prix transporteur, sans marge)", eur(t.delivery_cost_cents)],

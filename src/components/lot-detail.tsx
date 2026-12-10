@@ -21,6 +21,10 @@ import { FavoriteButton } from "@/components/favorite-button";
 import { conditionLabel, dateFr, eur, materialLabel, num, weight } from "@/lib/format";
 import { buyAction } from "@/app/actions/transactions";
 import { ProfileLink } from "./profile/profile-link";
+import { SpecSheet } from "./specs/spec-sheet";
+import { loadSpecRefs } from "@/server/specs";
+import { listLotDocuments } from "@/server/lot-documents";
+import { compatibility, defsFor, type ProvenanceMap, type RequirementCriteria, type Specs } from "@/lib/specs";
 
 type Row = LotRow & { seller_name: string; city: string | null; verified: boolean; plan: "essentiel" | "volume" | "connecte"; subscription_status: string; rating: number | null; ratings: number; sales: number; factor: string | null; favorite: boolean };
 
@@ -53,6 +57,17 @@ export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ct
   const minSlot = new Date(nowMs() + 86400_000).toISOString().slice(0, 16);
   const back = `${basePath}/${lot.id}`;
   const canBuyHere = !myTx && lot.status === "publie" && ctx && !isOwner && org?.can_buy;
+  const refs = await loadSpecRefs();
+  const famDefs = defsFor(refs.defs, lot.material, lot.condition);
+  const docs = await listLotDocuments(lot.id, { isOwner, loggedIn: Boolean(ctx) });
+  const reqs = org?.can_buy && !isOwner
+    ? await db.query<{ name: string; material: string; criteria: RequirementCriteria }>("select name, material, criteria from buyer_requirements where organization_id = $1 and active and material = $2 order by updated_at desc limit 5", [org.id, lot.material])
+    : [];
+  const lotSpecs = (lot.specs ?? {}) as Specs;
+  const compatRes = reqs.map((r) => ({ name: r.name, result: compatibility(famDefs, r, { material: lot.material, specs: lotSpecs, grade: lot.grade, spec_certified: lot.spec_certified, completeness: lot.completeness, estimated_weight_kg: lot.estimated_weight_kg }) }));
+  // Le cahier des charges le plus favorable est affiché (conforme > à vérifier > non conforme).
+  const rank = { conforme: 0, a_verifier: 1, non_conforme: 2 } as const;
+  const bestCompat = compatRes.sort((a, b) => rank[a.result.verdict] - rank[b.result.verdict])[0] ?? null;
 
   return (
     <div className="flex flex-col gap-8">
@@ -73,11 +88,11 @@ export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ct
           </div>
 
           <Card>
-            <h2 className="mb-4 font-display text-lg font-semibold">Fiche descriptive</h2>
+            <h2 className="mb-4 font-display text-lg font-semibold">En bref</h2>
             <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
               {[
                 ["Matière", materialLabel(lot.material)],
-                ["Nuance / essence", lot.grade ?? "—"],
+                ["Nuance / essence", lot.spec_designation ?? lot.grade ?? "—"],
                 ["Forme", lot.form ?? "—"],
                 ["Dimensions", lot.dimensions ?? "—"],
                 ["État", conditionLabel(lot.condition)],
@@ -92,6 +107,28 @@ export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ct
               ))}
             </dl>
             {lot.description && <p className="mt-4 whitespace-pre-line text-sm text-text-2">{lot.description}</p>}
+          </Card>
+
+          <Card id="fiche-technique">
+            <h2 className="mb-3 font-display text-lg font-semibold">Fiche technique</h2>
+            <SpecSheet
+              defs={famDefs}
+              specs={lotSpecs}
+              provenance={(lot.spec_provenance ?? {}) as ProvenanceMap}
+              score={lot.completeness ?? 0}
+              label={lot.spec_label ?? "base"}
+              version={lot.spec_version}
+              limited={lot.material === "autre"}
+              docs={docs}
+              qa={((lot as unknown as { spec_qa: { q: string; a: string }[] }).spec_qa ?? [])}
+              compat={bestCompat}
+              pdfUrl={`/api/lots/${lot.id}/fiche`}
+            />
+            {org?.can_buy && !isOwner && reqs.length === 0 && (
+              <p className="mt-3 text-xs text-text-2">
+                Décrivez votre besoin (nuances, épaisseurs, exclusions…) dans un <Link className="font-semibold text-accent underline" href="/app/acheter/besoins">cahier des charges</Link> : chaque lot affichera sa compatibilité.
+              </p>
+            )}
           </Card>
 
           <div className="grid gap-4 md:grid-cols-[1.4fr_1fr]">

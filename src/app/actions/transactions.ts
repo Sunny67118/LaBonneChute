@@ -78,7 +78,9 @@ export async function openDisputeAction(fd: FormData) {
       if (!mime?.startsWith("image/")) throw new BusinessError("Seules les photos sont acceptées.");
       photos.push(await putFile(`disputes/${txId}`, buf, mime.split("/")[1], mime));
     }
-    await openDispute({ txId, orgId: ctx.org.id, userId: ctx.user.id, reason, photos });
+    const kind = str(fd, "kind") === "conformite" ? "conformite" : "general";
+    const nonconform = fd.getAll("nonconform").filter((x): x is string => typeof x === "string" && /^[a-z0-9_]{1,40}$/.test(x)).slice(0, 30);
+    await openDispute({ txId, orgId: ctx.org.id, userId: ctx.user.id, reason, photos, kind, nonconformKeys: nonconform });
     return withOk(back, "Litige ouvert. Le paiement reste bloqué ; l'équipe vous contacte.");
   });
 }

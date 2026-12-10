@@ -2,11 +2,47 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import clsx from "clsx";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Check, Gauge, Info, Magnet, RotateCcw, Save, ScanLine, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ClipboardList, Copy, Gauge, Info, Magnet, RotateCcw, Save, ScanLine, ShieldAlert, Sparkles } from "lucide-react";
 import { Alert, Badge, Button, Card, Field, Input, Select, Stepper, Textarea } from "./ui";
 import { CompareBars } from "./charts";
 import { CONDITIONS, FORMS, LEGAL_QUALIFICATIONS, MATERIALS, eur } from "@/lib/format";
 import { PhotoManager, type PhotoView } from "./photos/photo-manager";
+import { SpecForm } from "./specs/spec-form";
+import { SpecSheet } from "./specs/spec-sheet";
+import { computeCompleteness, defsFor, designationOf, validateSpecs, type FieldDef, type PlausibilityRange, type ProvenanceMap, type RefGrade, type Specs } from "@/lib/specs";
+
+export interface DeclareRefs {
+  defs: FieldDef[];
+  grades: RefGrade[];
+  ranges: PlausibilityRange[];
+  hazards: { code: string; family: string | null; question: string }[];
+}
+export interface SpecTemplate {
+  id: string;
+  name: string;
+  material: string;
+  form: string | null;
+  grade: string | null;
+  condition: string | null;
+  packaging: string | null;
+  specs: Specs;
+  spec_provenance: ProvenanceMap;
+}
+export type LastLotSpecs = Record<string, { reference: string; designation: string | null; form: string | null; grade: string | null; condition: string; specs: Specs; spec_provenance: ProvenanceMap }>;
+
+/** Clé de la désignation selon la famille (préremplie par l'IA, provenance « estimé par l'IA »). */
+function aiDesignation(defs: FieldDef[], material: string, raw: string | null): [string, string] | null {
+  if (!raw) return null;
+  const key = { acier: "nuance", inox: "nuance", aluminium: "alliage", cuivre_laiton: "designation", bois: "essence", plastique: "polymere" }[material];
+  const d = key ? defs.find((x) => x.family === material && x.key === key) : null;
+  if (!d) return null;
+  if (d.options.length) {
+    const n = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\s-]/g, "");
+    const hit = d.options.find((o) => n(o.value) === n(raw) || n(o.label) === n(raw));
+    return hit ? [d.key, hit.value] : d.type === "autocomplete" ? [d.key, raw] : null;
+  }
+  return [d.key, raw];
+}
 
 interface Prediction {
   matiere: string;
@@ -62,9 +98,11 @@ interface Draft {
   packaging: string;
   address: string;
   description: string;
+  specs?: Specs;
+  prov?: ProvenanceMap;
 }
 
-const STEPS = ["Photo", "Vérification IA", "Prix", "Publier"];
+const STEPS = ["Photos", "Matière", "Fiche technique", "Prix", "Aperçu", "Publier"];
 const DRAFT_KEY = "lbc_declare_draft";
 const subscribeStorage = (cb: () => void) => {
   window.addEventListener("storage", cb);
@@ -84,7 +122,19 @@ const MAGNETS = [0.4, 0.6];
  * Tous les champs restent dans un seul <form> (les étapes inactives sont masquées) : le contrat
  * avec l'action serveur `declareLotAction` est inchangé. Brouillon local automatique.
  */
-export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData) => void; defaultAddress: string }) {
+export function DeclareFlow({
+  action,
+  defaultAddress,
+  refs,
+  templates = [],
+  lastSpecs = {},
+}: {
+  action: (fd: FormData) => void;
+  defaultAddress: string;
+  refs: DeclareRefs;
+  templates?: SpecTemplate[];
+  lastSpecs?: LastLotSpecs;
+}) {
   const [step, setStep] = useState(0);
   const [analysing, setAnalysing] = useState(false);
   const [photos, setPhotos] = useState<PhotoView[]>([]);
@@ -118,12 +168,42 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
   const [description, setDescription] = useState("");
   const [sugg, setSugg] = useState<Suggestion | null>(null);
   const [magnet, setMagnet] = useState<number | null>(null);
+  const [specs, setSpecs] = useState<Specs>({});
+  const [prov, setProv] = useState<ProvenanceMap>({});
+  const [nonDangerous, setNonDangerous] = useState(false);
+  const [hazard, setHazard] = useState<Record<string, boolean>>({});
+  const [saveTemplate, setSaveTemplate] = useState(false);
+  const [templateName, setTemplateName] = useState("");
+  const [prefillNote, setPrefillNote] = useState<string | null>(null);
+  const famDefs = useMemo(() => defsFor(refs.defs, material, condition), [refs.defs, material, condition]);
+  const missingRequired = useMemo(() => validateSpecs(famDefs, specs, { enforceRequired: true }).errors, [famDefs, specs]);
+  const completeness = useMemo(() => computeCompleteness(famDefs, specs, prov, { hasConfirmedCertificate: false, family: material }), [famDefs, specs, prov, material]);
+  const hazards = refs.hazards.filter((h) => h.family == null || h.family === material);
+  const hazardYes = hazards.filter((h) => hazard[h.code]);
+  const last = lastSpecs[material];
+  const familyTemplates = templates.filter((t) => t.material === material);
+
+  function applySpecs(next: Specs, nextProv: ProvenanceMap, note: string) {
+    // Les valeurs déjà saisies sont conservées ; seules les cases vides sont complétées.
+    setSpecs((cur) => ({ ...next, ...Object.fromEntries(Object.entries(cur).filter(([, v]) => v != null && v !== "")) }));
+    setProv((cur) => ({ ...nextProv, ...cur }));
+    setPrefillNote(note);
+  }
+  function applyTemplate(id: string) {
+    const t = templates.find((x) => x.id === id);
+    if (!t) return;
+    if (t.form) setForm(t.form);
+    if (t.grade) setGrade(t.grade);
+    if (t.condition) setCondition(t.condition);
+    if (t.packaging) setPackaging(t.packaging);
+    applySpecs(t.specs, t.spec_provenance, `Fiche modèle « ${t.name} » appliquée : vérifiez les valeurs propres à ce lot.`);
+  }
 
   // Brouillon : sauvegarde automatique dès qu'une analyse existe
   useEffect(() => {
     if (!meta || step === 0) return;
     const t = setTimeout(() => {
-      const d: Draft = { savedAt: Date.now(), pred, meta, material, form, grade, condition, weight, price, dimensions, packaging, address, description };
+      const d: Draft = { savedAt: Date.now(), pred, meta, material, form, grade, condition, weight, price, dimensions, packaging, address, description, specs, prov };
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
         setSavedAt(d.savedAt);
@@ -132,7 +212,7 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
       }
     }, 600);
     return () => clearTimeout(t);
-  }, [meta, step, pred, material, form, grade, condition, weight, price, dimensions, packaging, address, description]);
+  }, [meta, step, pred, material, form, grade, condition, weight, price, dimensions, packaging, address, description, specs, prov]);
 
   async function resume(d: Draft) {
     // Les URL signées du brouillon ont expiré : on redemande les photos encore en attente côté serveur.
@@ -157,6 +237,8 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
     setPackaging(d.packaging);
     setAddress(d.address || defaultAddress);
     setDescription(d.description);
+    setSpecs(d.specs ?? {});
+    setProv(d.prov ?? {});
     setDraftDismissed(true);
     setStep(1);
   }
@@ -209,6 +291,12 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
         setWeight(p.poids_estime_kg.valeur != null ? Math.round(p.poids_estime_kg.valeur) : 0);
         setDimensions(p.dimensions_estimees ?? "");
         if (p.details?.conditionnement) setPackaging(p.details.conditionnement);
+        const hit = aiDesignation(refs.defs, p.matiere, p.nuance_ou_essence);
+        if (hit) {
+          // Proposition de l'IA : toujours « estimé par l'IA — à confirmer », jamais une valeur certifiée.
+          setSpecs((cur) => (cur[hit[0]] ? cur : { ...cur, [hit[0]]: hit[1] }));
+          setProv((cur) => (cur[hit[0]] ? cur : { ...cur, [hit[0]]: "ia" }));
+        }
       }
       setPrice("");
     } catch (e) {
@@ -261,13 +349,17 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
     }
   }
 
-  const canNext = step === 1 ? !analysing && !!meta && weight > 0 : step === 2 ? effectivePrice > 0 : true;
+  const canNext = step === 1 ? !analysing && !!meta && weight > 0 : step === 3 ? effectivePrice > 0 : true;
+  const designation = designationOf(specs, grade);
 
   return (
     <form action={action} onSubmit={() => localStorage.removeItem(DRAFT_KEY)} className="flex flex-col gap-5">
       <input type="hidden" name="photo_ids" value={JSON.stringify(photos.map((p) => p.id))} />
       <input type="hidden" name="ai_prediction" value={JSON.stringify(pred)} />
       <input type="hidden" name="prediction_id" value={meta?.predictionId ?? ""} />
+      <input type="hidden" name="specs" value={JSON.stringify(specs)} />
+      <input type="hidden" name="spec_provenance" value={JSON.stringify(prov)} />
+      <input type="hidden" name="hazard_answers" value={JSON.stringify(Object.fromEntries(hazards.map((h) => [h.code, Boolean(hazard[h.code])])))} />
 
       <Stepper steps={STEPS} current={step} />
 
@@ -396,8 +488,66 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
         )}
       </section>
 
-      {/* Étape 3 — Prix */}
-      <section hidden={step !== 2} aria-labelledby="st-prix">
+      {/* Étape 3 — Fiche technique */}
+      <section hidden={step !== 2} aria-labelledby="st-fiche">
+        <Card className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <ClipboardList aria-hidden className="h-5 w-5 text-accent" />
+            <h2 id="st-fiche" className="font-display text-lg font-bold">Fiche technique — {MATERIALS.find((m) => m.code === material)?.label ?? material}</h2>
+          </div>
+          <p className="text-sm text-text-2">
+            Plus la fiche est précise, plus l&apos;acheteur sait s&apos;il pourra utiliser la matière. Les champs <span className="text-accent">*</span> sont obligatoires pour publier ;
+            les autres font progresser le score. Une valeur inconnue reste vide.
+          </p>
+          {(last || familyTemplates.length > 0) && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg-1 p-3 text-sm">
+              <Copy aria-hidden className="h-4 w-4 text-text-2" />
+              <span className="font-medium">Pré-remplir :</span>
+              {last && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    if (last.form) setForm(last.form);
+                    applySpecs(last.specs, last.spec_provenance, `Fiche du lot ${last.reference} reprise : les numéros de lot ou de coulée et les mesures propres à ce lot restent à vérifier.`);
+                  }}
+                >
+                  Réutiliser la fiche du dernier lot{last.designation ? ` (${last.designation})` : ""}
+                </Button>
+              )}
+              {familyTemplates.length > 0 && (
+                <Select aria-label="Mes matières habituelles" defaultValue="" onChange={(e) => applyTemplate(e.target.value)} className="max-w-xs">
+                  <option value="">Mes matières habituelles…</option>
+                  {familyTemplates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </Select>
+              )}
+            </div>
+          )}
+          {prefillNote && <Alert tone="info">{prefillNote}</Alert>}
+          <SpecForm
+            defs={famDefs}
+            family={material}
+            grades={refs.grades}
+            ranges={refs.ranges}
+            specs={specs}
+            provenance={prov}
+            weightKg={weight}
+            onChange={(s2, p2) => {
+              setSpecs(s2);
+              setProv(p2);
+            }}
+          />
+          <p className="text-xs text-text-3">Certificat matière, rapport d&apos;analyse ou FDS : vous pourrez les joindre depuis la page du lot, ils feront passer la fiche en « Fiche certifiée ».</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" name="publish" value="0" variant="secondary">
+              <Save aria-hidden className="h-4 w-4" /> Compléter plus tard (brouillon)
+            </Button>
+          </div>
+        </Card>
+      </section>
+
+      {/* Étape 4 — Prix */}
+      <section hidden={step !== 3} aria-labelledby="st-prix">
         <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
           <Card className="flex flex-col gap-4">
             <h2 id="st-prix" className="font-display text-lg font-bold">Fixez votre prix</h2>
@@ -493,16 +643,24 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
         </div>
       </section>
 
-      {/* Étape 4 — Publier */}
-      <section hidden={step !== 3} aria-labelledby="st-pub">
+      {/* Étape 5 — Aperçu acheteur */}
+      <section hidden={step !== 4} aria-labelledby="st-apercu">
         <Card className="flex flex-col gap-4">
-          <h2 id="st-pub" className="font-display text-lg font-bold">Dernière vérification</h2>
+          <h2 id="st-apercu" className="font-display text-lg font-bold">Aperçu : la fiche telle que l&apos;acheteur la verra</h2>
           <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-            <Row k="Matière" v={`${MATERIALS.find((m) => m.code === material)?.label ?? material}${grade ? ` — ${grade}` : ""}`} />
+            <Row k="Matière" v={`${MATERIALS.find((m) => m.code === material)?.label ?? material}${designation ? ` — ${designation}` : ""}`} />
             <Row k="Forme / état" v={`${form} — ${CONDITIONS.find((m) => m.code === condition)?.label ?? condition}`} />
             <Row k="Poids estimé" v={`${weight.toLocaleString("fr-FR")} kg`} />
             <Row k="Prix" v={effectivePrice > 0 ? `${effectivePrice.toLocaleString("fr-FR")} €/t — ${totalCents != null ? eur(totalCents, { decimals: false }) : "—"}` : "—"} />
           </dl>
+          <SpecSheet defs={famDefs} specs={specs} provenance={prov} score={completeness.score} label={completeness.label} limited={completeness.limited} />
+        </Card>
+      </section>
+
+      {/* Étape 6 — Publier */}
+      <section hidden={step !== 5} aria-labelledby="st-pub">
+        <Card className="flex flex-col gap-4">
+          <h2 id="st-pub" className="font-display text-lg font-bold">Publier</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Conditionnement" htmlFor="pack"><Input id="pack" name="packaging" value={packaging} onChange={(e) => setPackaging(e.target.value)} /></Field>
             <Field label="Adresse d'enlèvement" htmlFor="addr"><Input id="addr" name="pickup_address" value={address} onChange={(e) => setAddress(e.target.value)} /></Field>
@@ -515,8 +673,51 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
               <Field label="Description (facultatif)" htmlFor="desc"><Textarea id="desc" name="description" value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
             </div>
           </div>
+
+          <fieldset className="flex flex-col gap-2 rounded-xl border border-line p-3">
+            <legend className="flex items-center gap-1.5 px-1 text-sm font-semibold">
+              <ShieldAlert aria-hidden className="h-4 w-4 text-accent" /> Lot non dangereux
+            </legend>
+            <p className="text-xs text-text-2">La Bonne Chute est réservée aux chutes et déchets non dangereux. Répondez à chaque question.</p>
+            {hazards.map((h) => (
+              <div key={h.code} className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                <span className="text-sm">{h.question}</span>
+                <span className="flex gap-2" role="radiogroup" aria-label={h.question}>
+                  {[["Non", false], ["Oui", true]].map(([l, v]) => (
+                    <button key={String(l)} type="button" role="radio" aria-checked={Boolean(hazard[h.code]) === v} onClick={() => setHazard((c) => ({ ...c, [h.code]: v as boolean }))} className={clsx("min-h-10 min-w-16 rounded-[10px] border px-3 text-sm", Boolean(hazard[h.code]) === v ? (v ? "border-danger bg-danger/10 font-semibold text-danger" : "border-success bg-success/10 font-semibold text-success") : "border-line")}>
+                      {String(l)}
+                    </button>
+                  ))}
+                </span>
+              </div>
+            ))}
+            {hazardYes.length > 0 && (
+              <Alert tone="red">
+                Publication impossible : ce lot relève d&apos;une filière adaptée aux déchets dangereux (prestataire agréé). La plateforme est réservée aux lots non dangereux.
+                Voir l&apos;<Link className="underline" href="/legal/cgu">avertissement déchet / sous-produit</Link>.
+              </Alert>
+            )}
+            <label className="mt-1 flex items-start gap-2 text-sm font-semibold">
+              <input type="checkbox" name="non_dangerous" value="1" checked={nonDangerous} onChange={(e) => setNonDangerous(e.target.checked)} className="mt-0.5 h-5 w-5 accent-[var(--accent)]" />
+              Je déclare que ce lot ne contient pas de déchet dangereux.
+            </label>
+            <p className="text-xs text-text-3">Vous êtes responsable de l&apos;exactitude de la fiche. L&apos;acheteur peut ouvrir un litige de conformité si la matière reçue diffère de la fiche.</p>
+          </fieldset>
+
+          <label className="flex flex-wrap items-center gap-2 text-sm">
+            <input type="checkbox" name="save_template" value="1" checked={saveTemplate} onChange={(e) => setSaveTemplate(e.target.checked)} className="h-5 w-5 accent-[var(--accent)]" />
+            Enregistrer comme fiche modèle (« Mes matières habituelles »)
+            {saveTemplate && <Input aria-label="Nom de la fiche modèle" name="template_name" value={templateName} placeholder={designation ? `Chutes ${designation}` : "Nom du modèle"} onChange={(e) => setTemplateName(e.target.value)} className="max-w-xs" />}
+          </label>
+
+          {missingRequired.length > 0 && (
+            <Alert>
+              Fiche technique incomplète : {missingRequired.map((e) => e.message.replace(/ : obligatoire$/, "")).join(", ")}.{" "}
+              <button type="button" className="font-semibold underline" onClick={() => setStep(2)}>Compléter la fiche</button>
+            </Alert>
+          )}
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button type="submit" name="publish" value="1" className="flex-1">
+            <Button type="submit" name="publish" value="1" className="flex-1" disabled={missingRequired.length > 0 || !nonDangerous || hazardYes.length > 0}>
               <Check aria-hidden className="h-4 w-4" /> Publier le lot
             </Button>
             <Button type="submit" name="publish" value="0" variant="secondary">Enregistrer en brouillon</Button>
@@ -534,7 +735,7 @@ export function DeclareFlow({ action, defaultAddress }: { action: (fd: FormData)
               <Save aria-hidden className="h-3.5 w-3.5" /> Brouillon enregistré sur cet appareil
             </span>
           )}
-          {step < 3 && (
+          {step < 5 && (
             <Button type="button" className="ml-auto" onClick={() => setStep(step + 1)} disabled={!canNext}>
               Continuer <ArrowRight aria-hidden className="h-4 w-4" />
             </Button>

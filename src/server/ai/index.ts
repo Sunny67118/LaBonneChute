@@ -166,3 +166,35 @@ export async function analyzeLotPhotos(
   }
   return manual(UNAVAILABLE_MESSAGE);
 }
+
+/**
+ * Exécute une autre tâche d'analyse d'image (même chaîne de fournisseurs, mêmes limites, même journal) :
+ * renvoie la sortie brute du premier fournisseur qui répond, à valider par l'appelant. Jamais de repli inventé.
+ */
+export async function runVisionTask(
+  images: { data: Buffer; mediaType: "image/webp" | "image/jpeg" | "image/png" }[],
+  task: { system: string; schema: object; text: string },
+  opts: { orgId: string | null; userId: string | null },
+): Promise<{ raw: unknown; provider: ProviderName } | { raw: null; notice: string }> {
+  const order = providerOrder();
+  if (order.length === 0) return { raw: null, notice: "Lecture automatique non configurée : saisissez les valeurs à la main." };
+  if (await overLimit(opts.orgId)) return { raw: null, notice: "Limite d'analyses automatiques atteinte pour aujourd'hui." };
+  const input: ProviderInput = {
+    images: images.map((i) => ({ base64: i.data.toString("base64"), mediaType: i.mediaType })),
+    deadline: Date.now() + num(process.env.AI_TIMEOUT_MS, TIMEOUT_MS),
+    task,
+  };
+  for (const name of order) {
+    const started = Date.now();
+    try {
+      const call = await PROVIDERS[name].call(input);
+      await record({ orgId: opts.orgId, userId: opts.userId, provider: name, model: call.model, status: "ok", latency: Date.now() - started, photos: images.length, inTok: call.inputTokens, outTok: call.outputTokens });
+      return { raw: call.raw, provider: name };
+    } catch (e) {
+      const code = e instanceof AiError ? e.code : "unexpected";
+      await record({ orgId: opts.orgId, userId: opts.userId, provider: name, model: PROVIDERS[name].model(), status: statusOf(code), latency: Date.now() - started, photos: images.length, error: code });
+      if (code === "timeout") break;
+    }
+  }
+  return { raw: null, notice: UNAVAILABLE_MESSAGE };
+}

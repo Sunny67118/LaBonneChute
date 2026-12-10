@@ -12,6 +12,13 @@ import { listLotPhotos, toView, MAX_PHOTOS } from "@/server/photos";
 import { MessageThread } from "@/components/message-thread";
 import { CONDITIONS, LEGAL_QUALIFICATIONS, conditionLabel, dateFr, eur, legalLabel, materialLabel, weight } from "@/lib/format";
 import { lotStatusAction, updateLotAction } from "@/app/actions/lots";
+import { addDocumentAction, addSpecQaAction, documentAction, extractDocumentAction, saveTemplateFromLotAction, updateLotSpecsAction } from "@/app/actions/specs";
+import { certifiedInfo, hazardQuestionsFor, loadSpecRefs } from "@/server/specs";
+import { DOC_KINDS, listLotDocuments } from "@/server/lot-documents";
+import { defsFor, type ProvenanceMap, type Specs } from "@/lib/specs";
+import { LotSpecEditor, ExtractButton } from "@/components/specs/lot-spec-editor";
+import { SpecSheet } from "@/components/specs/spec-sheet";
+import { HazardFields } from "@/components/specs/hazard-fields";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
@@ -31,6 +38,14 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     listLotPhotos(id),
   ]);
   const editable = ["brouillon", "publie", "expire"].includes(lot.status);
+  const refs = await loadSpecRefs();
+  const famDefs = defsFor(refs.defs, lot.material, lot.condition);
+  const cert = await certifiedInfo(lot.id, db);
+  const docs = await listLotDocuments(lot.id, { isOwner: true, loggedIn: true });
+  const specs = (lot.specs ?? {}) as Specs;
+  const prov = (lot.spec_provenance ?? {}) as ProvenanceMap;
+  const qa = ((lot as unknown as { spec_qa: { q: string; a: string }[] }).spec_qa ?? []);
+  const sensitiveDefs = famDefs.filter((d) => d.sensitive || d.section === "composition" || d.section === "proprietes");
   const c = sugg.comparison;
   return (
     <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
@@ -64,6 +79,91 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <dt className="text-muted">Publié le</dt><dd>{dateFr(lot.published_at)} {lot.expires_at && `— expire le ${dateFr(lot.expires_at)}`}</dd>
           </dl>
         </Card>
+        <Card id="fiche">
+          <h2 className="mb-3 font-bold">Fiche technique</h2>
+          {editable ? (
+            <LotSpecEditor
+              lotId={lot.id}
+              action={updateLotSpecsAction}
+              defs={famDefs}
+              family={lot.material}
+              grades={refs.grades}
+              ranges={refs.ranges}
+              initialSpecs={specs}
+              initialProv={prov}
+              hasConfirmedCertificate={cert.hasConfirmedCertificate}
+              weightKg={Number(lot.estimated_weight_kg)}
+            />
+          ) : (
+            <SpecSheet defs={famDefs} specs={specs} provenance={prov} score={lot.completeness ?? 0} label={lot.spec_label ?? "base"} version={lot.spec_version} docs={docs} qa={qa} />
+          )}
+          <form action={saveTemplateFromLotAction} className="mt-4 flex flex-wrap items-end gap-2 border-t border-line pt-3">
+            <input type="hidden" name="id" value={lot.id} />
+            <Field label="Enregistrer comme fiche modèle" htmlFor="tpl"><Input id="tpl" name="name" placeholder={lot.title.slice(0, 60)} /></Field>
+            <Button type="submit" variant="secondary">Enregistrer le modèle</Button>
+          </form>
+        </Card>
+
+        <Card id="documents">
+          <h2 className="mb-1 font-bold">Documents joints ({docs.length})</h2>
+          <p className="mb-3 text-sm text-text-2">Certificat matière, rapport d&apos;analyse, FDS… Un certificat confirmé fait passer les valeurs qu&apos;il justifie en « Certificat joint ».</p>
+          <ul className="mb-4 flex flex-col gap-3">
+            {docs.map((d) => (
+              <li key={d.id} className="rounded-lg border border-line p-3 text-sm">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold">{d.label}</span>
+                  <span className="text-text-3">{d.filename}</span>
+                  {d.demo && <Badge tone="warning">Document de démonstration</Badge>}
+                  {!d.confirmed && <Badge tone="warning">Repris d&apos;un lot précédent — à confirmer (invisible des acheteurs)</Badge>}
+                  {d.url && <a className="text-accent underline" href={d.url}>Ouvrir</a>}
+                </div>
+                {d.justifies.length > 0 && <p className="mt-1 text-xs text-text-3">Justifie : {d.justifies.map((k) => famDefs.find((x) => x.key === k)?.label_fr ?? k).join(", ")}</p>}
+                {editable && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {!d.confirmed && (
+                      <form action={documentAction}><input type="hidden" name="id" value={lot.id} /><input type="hidden" name="doc" value={d.id} /><input type="hidden" name="op" value="confirm" /><Button variant="secondary">Confirmer : valable pour ce lot</Button></form>
+                    )}
+                    <form action={documentAction}><input type="hidden" name="id" value={lot.id} /><input type="hidden" name="doc" value={d.id} /><input type="hidden" name="op" value="delete" /><Button variant="ghost">Supprimer</Button></form>
+                    {d.mime.startsWith("image/") && <ExtractButton lotId={lot.id} docId={d.id} extract={extractDocumentAction} apply={updateLotSpecsAction} currentSpecs={specs} currentProv={prov} family={lot.material} />}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          {editable && (
+            <form action={addDocumentAction} className="grid gap-3 sm:grid-cols-2">
+              <input type="hidden" name="id" value={lot.id} />
+              <Field label="Type de document" htmlFor="kind"><Select id="kind" name="kind">{DOC_KINDS.map((k) => <option key={k.code} value={k.code}>{k.label}</option>)}</Select></Field>
+              <Field label="Fichier (PDF, JPEG, PNG, WebP — 4 Mo max.)" htmlFor="file"><Input id="file" name="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" capture="environment" required /></Field>
+              {sensitiveDefs.length > 0 && (
+                <fieldset className="sm:col-span-2">
+                  <legend className="mb-1 text-sm font-semibold">Ce document justifie :</legend>
+                  <div className="flex flex-wrap gap-3 text-sm">
+                    {sensitiveDefs.map((d) => (
+                      <label key={d.key} className="flex items-center gap-1.5"><input type="checkbox" name="justifies" value={d.key} className="h-4 w-4 accent-[var(--accent)]" /> {d.label_fr}</label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
+              <p className="text-xs text-text-3 sm:col-span-2">Fichiers vérifiés sur leur contenu, images ré-encodées sans métadonnées, PDF avec contenu actif refusés. Stockage privé : l&apos;acheteur connecté télécharge par un lien temporaire.</p>
+              <Button type="submit" variant="secondary" className="sm:col-span-2">Ajouter le document</Button>
+            </form>
+          )}
+        </Card>
+
+        <Card id="questions">
+          <h2 className="mb-2 font-bold">Réponses ajoutées à la fiche</h2>
+          {qa.length === 0 ? <p className="text-sm text-text-3">Aucune pour l&apos;instant.</p> : (
+            <ul className="mb-3 flex flex-col gap-2 text-sm">{qa.map((x, i) => <li key={i} className="rounded-lg bg-bg-1 p-2"><strong>{x.q}</strong><br />{x.a}</li>)}</ul>
+          )}
+          <form action={addSpecQaAction} className="grid gap-3 sm:grid-cols-2">
+            <input type="hidden" name="id" value={lot.id} />
+            <Field label="Question" htmlFor="qaq"><Input id="qaq" name="q" placeholder="Pouvez-vous fournir un certificat 3.1 ?" required /></Field>
+            <Field label="Réponse" htmlFor="qaa"><Input id="qaa" name="a" required /></Field>
+            <Button type="submit" variant="secondary" className="sm:col-span-2">Ajouter à la fiche</Button>
+          </form>
+        </Card>
+
         {editable && (
           <Card>
             <h2 className="mb-3 font-bold">Modifier</h2>
@@ -98,7 +198,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <h2 className="font-bold">Actions</h2>
           <div className="mt-3 flex flex-col gap-2">
             {(lot.status === "brouillon" || lot.status === "expire") && (
-              <form action={lotStatusAction}><input type="hidden" name="id" value={lot.id} /><input type="hidden" name="to" value="publie" /><Button className="w-full">{lot.status === "expire" ? "Republier" : "Publier"}</Button></form>
+              <form action={lotStatusAction} className="flex flex-col gap-2">
+                <input type="hidden" name="id" value={lot.id} />
+                <input type="hidden" name="to" value="publie" />
+                <HazardFields questions={hazardQuestionsFor(refs, lot.material)} />
+                <Button className="w-full">{lot.status === "expire" ? "Republier" : "Publier"}</Button>
+              </form>
             )}
             {lot.status === "publie" && (
               <form action={lotStatusAction}><input type="hidden" name="id" value={lot.id} /><input type="hidden" name="to" value="annule" /><Button variant="secondary" className="w-full">Retirer l&apos;annonce</Button></form>

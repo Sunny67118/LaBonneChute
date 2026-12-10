@@ -11,6 +11,8 @@ import { ExcelPanel } from "@/components/declare/excel-panel";
 import { ApiPanel } from "@/components/declare/api-panel";
 import { UpgradeDrawer } from "@/components/declare/upgrade-drawer";
 import { declareLotAction } from "@/app/actions/lots";
+import { loadSpecRefs } from "@/server/specs";
+import { loadDeclareContext } from "@/server/spec-templates";
 import { PLAN_FEATURE_LABELS, planFeatures } from "@/lib/entitlements";
 import { eur } from "@/lib/format";
 
@@ -101,7 +103,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       ) : (
         <>
           {ctx.org.lat == null && <div className="mb-4"><Alert>Adresse non géolocalisée : complétez-la dans les paramètres pour pouvoir publier.</Alert></div>}
-          <DeclareFlow action={declareLotAction} defaultAddress={ctx.org.address ?? ""} />
+          <DeclareFlow action={declareLotAction} defaultAddress={ctx.org.address ?? ""} refs={await loadSpecRefs()} {...await loadDeclareContext(ctx.org.id)} />
         </>
       )}
     </div>
