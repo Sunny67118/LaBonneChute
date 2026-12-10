@@ -11,7 +11,29 @@ import { CONDITIONS, FORMS, MATERIALS } from "@/lib/format";
 
 const DIST = [10, 25, 50, 75, 100];
 
-export function CatalogueFilters({ count, hasOrigin, defaultRadius, searchMode = null }: { count: number; hasOrigin: boolean; defaultRadius: number; searchMode?: "semantique" | "mots-cles" | null }) {
+export interface Facet {
+  key: string;
+  label: string;
+  type: string;
+  unit: string | null;
+  options: { value: string; label: string }[];
+}
+
+export function CatalogueFilters({
+  count,
+  hasOrigin,
+  defaultRadius,
+  searchMode = null,
+  facets = [],
+  requirements = [],
+}: {
+  count: number;
+  hasOrigin: boolean;
+  defaultRadius: number;
+  searchMode?: "semantique" | "mots-cles" | null;
+  facets?: Facet[];
+  requirements?: { id: string; name: string }[];
+}) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
@@ -43,6 +65,17 @@ export function CatalogueFilters({ count, hasOrigin, defaultRadius, searchMode =
   if (sp.get("etat")) active.push(["etat", CONDITIONS.find((c) => c.code === sp.get("etat"))?.label ?? ""]);
   if (sp.get("prix")) active.push(["prix", `≤ ${sp.get("prix")} €/t`]);
   if (sp.get("q")) active.push(["q", `« ${sp.get("q")} »`]);
+  for (const f of facets) {
+    const eq = sp.get(`f_${f.key}`);
+    if (eq) active.push([`f_${f.key}`, `${f.label} : ${f.options.find((o) => o.value === eq)?.label ?? eq}`]);
+    const mn = sp.get(`f_${f.key}_min`);
+    if (mn) active.push([`f_${f.key}_min`, `${f.label} ≥ ${mn}${f.unit ? ` ${f.unit}` : ""}`]);
+    const mx = sp.get(`f_${f.key}_max`);
+    if (mx) active.push([`f_${f.key}_max`, `${f.label} ≤ ${mx}${f.unit ? ` ${f.unit}` : ""}`]);
+  }
+  if (sp.get("certif")) active.push(["certif", "Certificat joint"]);
+  if (sp.get("score")) active.push(["score", `Fiche ≥ ${sp.get("score")} %`]);
+  if (sp.get("besoin")) active.push(["besoin", `Pour vous : ${requirements.find((r) => r.id === sp.get("besoin"))?.name ?? "cahier des charges"}`]);
 
   const sel = "h-11 rounded-[12px] border border-line bg-bg-1 px-3 text-sm text-text-1 focus:border-accent focus:outline-none";
   return (
@@ -124,6 +157,56 @@ export function CatalogueFilters({ count, hasOrigin, defaultRadius, searchMode =
               <option value="prix_t">Prix à la tonne</option>
             </select>
           </label>
+          <label className="flex flex-col gap-1 text-xs font-semibold text-text-2">
+            Fiche technique
+            <select className={sel} value={sp.get("score") ?? ""} onChange={(e) => push({ score: e.target.value })}>
+              <option value="">Toutes les fiches</option>
+              <option value="40">Renseignée à 40 % et plus</option>
+              <option value="70">Fiche complète (70 % et plus)</option>
+            </select>
+          </label>
+          <label className="flex min-h-11 items-center gap-2 self-end text-sm font-medium">
+            <input type="checkbox" className="h-5 w-5 accent-[var(--accent)]" checked={sp.get("certif") === "1"} onChange={(e) => push({ certif: e.target.checked ? "1" : null })} />
+            Certificat joint
+          </label>
+          {requirements.length > 0 && (
+            <label className="flex flex-col gap-1 text-xs font-semibold text-text-2">
+              Pour vous (cahier des charges)
+              <select className={sel} value={sp.get("besoin") ?? ""} onChange={(e) => push({ besoin: e.target.value })}>
+                <option value="">—</option>
+                {requirements.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+              </select>
+            </label>
+          )}
+          {facets.length > 0 && (
+            <fieldset className="col-span-full grid gap-3 rounded-xl border border-line p-3 sm:grid-cols-2 lg:grid-cols-4">
+              <legend className="px-1 text-xs font-semibold text-text-2">Spécifications</legend>
+              {facets.map((f) =>
+                ["range", "number", "percent"].includes(f.type) ? (
+                  <div key={f.key} className="flex flex-col gap-1 text-xs font-semibold text-text-2">
+                    <span>{f.label}{f.unit ? ` (${f.unit})` : f.type === "percent" ? " (%)" : ""}</span>
+                    <span className="flex gap-2">
+                      <input aria-label={`${f.label} minimum`} placeholder="min" inputMode="decimal" className={`${sel} w-full`} defaultValue={sp.get(`f_${f.key}_min`) ?? ""} onChange={(e) => debounced({ [`f_${f.key}_min`]: e.target.value.replace(",", ".") })} />
+                      <input aria-label={`${f.label} maximum`} placeholder="max" inputMode="decimal" className={`${sel} w-full`} defaultValue={sp.get(`f_${f.key}_max`) ?? ""} onChange={(e) => debounced({ [`f_${f.key}_max`]: e.target.value.replace(",", ".") })} />
+                    </span>
+                  </div>
+                ) : f.options.length > 0 ? (
+                  <label key={f.key} className="flex flex-col gap-1 text-xs font-semibold text-text-2">
+                    {f.label}
+                    <select className={sel} value={sp.get(`f_${f.key}`) ?? ""} onChange={(e) => push({ [`f_${f.key}`]: e.target.value })}>
+                      <option value="">Tous</option>
+                      {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </label>
+                ) : (
+                  <label key={f.key} className="flex flex-col gap-1 text-xs font-semibold text-text-2">
+                    {f.label}
+                    <input className={sel} placeholder="Ex. S235, 6060, 304L" defaultValue={sp.get(`f_${f.key}`) ?? ""} onChange={(e) => debounced({ [`f_${f.key}`]: e.target.value })} />
+                  </label>
+                ),
+              )}
+            </fieldset>
+          )}
           <div className="flex flex-col gap-1 text-xs font-semibold text-text-2">
             <label htmlFor="dist">
               Distance : <span className="tabular text-text-1">{hasOrigin ? `${dist} km` : "connectez-vous"}</span>

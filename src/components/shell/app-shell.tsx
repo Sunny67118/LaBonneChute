@@ -12,7 +12,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import clsx from "clsx";
-import { ArrowLeftRight, Bell, BellRing, Boxes, Building2, Camera, ChevronDown, CreditCard, FileSpreadsheet, FileText, HandCoins, Heart, KeyRound, LayoutDashboard, Leaf, LifeBuoy, LogOut, MessagesSquare, MonitorSmartphone, Plus, QrCode, Search, Shield, ShoppingBag } from "lucide-react";
+import { ArrowLeftRight, Bell, BellRing, Boxes, Building2, Camera, ChevronDown, ClipboardList, CreditCard, FileSpreadsheet, FileText, HandCoins, Heart, KeyRound, LayoutDashboard, Leaf, LifeBuoy, LogOut, MessagesSquare, MonitorSmartphone, Plus, QrCode, Search, Shield, ShoppingBag } from "lucide-react";
 import { Logo } from "./logo";
 import { ThemePicker } from "./theme-picker";
 import { duration, ease, spring, staggerDelay } from "@/lib/motion";
@@ -54,6 +54,7 @@ function navFor(mode: Mode, plan: string): Item[] {
     { href: "/app/acheter", label: "Accueil acheteur", icon: LayoutDashboard, exact: true },
     { href: "/app/acheter/catalogue", label: "Trouver de la matière", icon: Search, primary: true },
     { href: "/app/acheter/alertes", label: "Mes alertes", icon: BellRing },
+    { href: "/app/acheter/besoins", label: "Cahiers des charges", icon: ClipboardList },
     { href: "/app/acheter/achats", label: "Mes achats", icon: ShoppingBag },
     { href: "/app/acheter/favoris", label: "Favoris", icon: Heart },
   ];

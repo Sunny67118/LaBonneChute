@@ -11,6 +11,9 @@ import { MaterialDot } from "./ui";
 import { FavoriteButton } from "./favorite-button";
 import { conditionLabel, eur, materialLabel, weight } from "@/lib/format";
 import { photoSources } from "@/server/photos";
+import { CompareToggle } from "./catalogue/compare";
+import { SpecLabelBadge } from "./specs/spec-bits";
+import { VERDICT_LABELS, type SpecLabel, type Verdict } from "@/lib/specs";
 
 export interface LotCardData {
   id: string;
@@ -29,9 +32,15 @@ export interface LotCardData {
   newMidEurT?: number | string | null;
   favorite?: boolean;
   isNew?: boolean;
+  /** Valeurs clés de la fiche (champs « affichés sur la carte »), ex. « S235JR · 6 à 12 mm ». */
+  specLine?: string | null;
+  spec_label?: SpecLabel;
+  completeness?: number;
+  /** Compatibilité avec le cahier des charges de l'acheteur. */
+  verdict?: Verdict | null;
 }
 
-export function LotCard({ lot, href, size = "md", canFavorite = false }: { lot: LotCardData; href: string; size?: "sm" | "md" | "lg"; canFavorite?: boolean }) {
+export function LotCard({ lot, href, size = "md", canFavorite = false, canCompare = false }: { lot: LotCardData; href: string; size?: "sm" | "md" | "lg"; canFavorite?: boolean; canCompare?: boolean }) {
   const perT = Number(lot.price_per_t_cents) / 100;
   const newMid = lot.newMidEurT == null ? null : Number(lot.newMidEurT);
   const vsNew = newMid && newMid > 0 ? Math.round((1 - perT / newMid) * 100) : null;
@@ -58,6 +67,17 @@ export function LotCard({ lot, href, size = "md", canFavorite = false }: { lot: 
           <p className="text-xs text-text-2">
             {conditionLabel(lot.condition)} · {weight(lot.estimated_weight_kg)}
           </p>
+          {lot.specLine && <p className="line-clamp-1 text-xs font-medium text-text-1">{lot.specLine}</p>}
+          {(lot.spec_label || lot.verdict) && (
+            <p className="flex flex-wrap gap-1.5">
+              {lot.spec_label && lot.spec_label !== "base" && <SpecLabelBadge label={lot.spec_label} />}
+              {lot.verdict && (
+                <span className={clsx("rounded-full px-2 py-0.5 text-xs font-semibold", lot.verdict === "conforme" ? "bg-success/15 text-success" : lot.verdict === "a_verifier" ? "bg-warning/15 text-warning" : "bg-danger/12 text-danger")}>
+                  Cahier des charges : {VERDICT_LABELS[lot.verdict]}
+                </span>
+              )}
+            </p>
+          )}
           <div className="mt-1 flex items-end justify-between gap-2">
             <div>
               <p className="tabular font-display text-xl font-bold">{eur(lot.total_price_cents, { decimals: false })}</p>
@@ -85,6 +105,7 @@ export function LotCard({ lot, href, size = "md", canFavorite = false }: { lot: 
         </div>
       </Link>
       {canFavorite && <FavoriteButton lotId={lot.id} initial={Boolean(lot.favorite)} className="absolute right-3 top-3" />}
+      {canCompare && <CompareToggle lotId={lot.id} className="glass absolute bottom-auto left-3 top-12" />}
     </article>
   );
 }

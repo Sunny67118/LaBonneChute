@@ -8,6 +8,7 @@ import { saveLotSpecs } from "@/server/specs";
 import { addLotDocument, confirmLotDocument, deleteLotDocument, extractFromDocument, DOC_KINDS, type DocKind, type ExtractProposal } from "@/server/lot-documents";
 import { findEligibleBuyers, type LotRow } from "@/server/lots";
 import { saveTemplate } from "@/server/spec-templates";
+import { RequirementSchema, saveRequirement } from "@/server/requirements";
 import { audit, notify } from "@/server/notify";
 import { rateLimit } from "@/server/rate-limit";
 import { BusinessError } from "@/server/transactions";
@@ -125,5 +126,41 @@ export async function saveTemplateFromLotAction(fd: FormData) {
       spec_provenance: lot.spec_provenance ?? {},
     });
     return withOk(`/app/vendre/lots/${id}`, "Fiche modèle enregistrée dans « Mes matières habituelles ».");
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Cahiers des charges acheteur (K8.5)
+// ---------------------------------------------------------------------------------------------
+const numOrNull = (v: string) => (v === "" ? null : Number(v.replace(",", ".")));
+
+export async function saveRequirementAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await runAction("/app/acheter/besoins", async () => {
+    if (!(await rateLimit(`req-save:${ctx.org.id}`, 60, 3600))) throw new BusinessError("Trop de modifications : réessayez plus tard.");
+    const input = RequirementSchema.parse({
+      name: str(fd, "name"),
+      material: str(fd, "material"),
+      criteria: jsonObj(fd, "criteria"),
+      quantity_kg: numOrNull(str(fd, "quantity_kg")),
+      frequency: str(fd, "frequency") || null,
+    });
+    const id = str(fd, "id") || undefined;
+    const saved = await saveRequirement(ctx.org.id, input, id ? z.string().uuid().parse(id) : undefined);
+    await audit(id ? "requirement.update" : "requirement.create", { userId: ctx.user.id, orgId: ctx.org.id, targetType: "buyer_requirement", targetId: saved });
+    revalidatePath("/app/acheter/besoins");
+    return withOk("/app/acheter/besoins", "Cahier des charges enregistré.");
+  });
+}
+
+export async function requirementOpAction(fd: FormData) {
+  const ctx = await requireOrg();
+  await runAction("/app/acheter/besoins", async () => {
+    const id = z.string().uuid().parse(str(fd, "id"));
+    const db = await getDb();
+    if (str(fd, "op") === "delete") await db.query("delete from buyer_requirements where id=$1 and organization_id=$2", [id, ctx.org.id]);
+    else await db.query("update buyer_requirements set active = not active, updated_at=now() where id=$1 and organization_id=$2", [id, ctx.org.id]);
+    revalidatePath("/app/acheter/besoins");
+    return withOk("/app/acheter/besoins", str(fd, "op") === "delete" ? "Cahier des charges supprimé." : "Statut modifié.");
   });
 }

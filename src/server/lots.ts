@@ -324,6 +324,10 @@ export interface CatalogFilters {
   maxPricePerT?: number;
   maxDistanceKm?: number;
   q?: string;
+  /** Facettes de la fiche technique (clés validées contre les définitions « filterable » par l'appelant). */
+  spec?: Record<string, { eq?: string; min?: number; max?: number }>;
+  certified?: boolean;
+  minCompleteness?: number;
 }
 
 type CatalogOpts = { sort?: string; favoritesOf?: string; onlyFavorites?: boolean; semantic?: boolean };
@@ -389,9 +393,33 @@ async function queryCatalog(
   if (f.maxKg) add("l.estimated_weight_kg <= ?", f.maxKg);
   if (f.maxPricePerT) add("l.price_per_t_cents <= ?", Math.round(f.maxPricePerT * 100));
   if (f.q) {
-    params.push(`%${f.q}%`);
-    where.push(`(l.title ilike $${params.length} or coalesce(l.description, '') ilike $${params.length})`);
+    // Recherche tolérante : chaque mot doit apparaître dans le titre, la description, la désignation ou la fiche.
+    for (const tok of f.q.split(/\s+/).filter((t) => t.length > 0).slice(0, 8)) {
+      params.push(`%${tok}%`);
+      where.push(`(l.title || ' ' || coalesce(l.description, '') || ' ' || coalesce(l.spec_designation, '') || ' ' || l.specs::text) ilike $${params.length}`);
+    }
   }
+  for (const [key, c] of Object.entries(f.spec ?? {})) {
+    if (!/^[a-z0-9_]{1,40}$/.test(key)) continue;
+    params.push(key);
+    const k = `$${params.length}`;
+    if (c.eq != null && c.eq !== "") {
+      params.push(c.eq);
+      const v = `$${params.length}`;
+      // Valeur simple, élément d'une liste, ou désignation saisie librement (recherche tolérante).
+      where.push(`(l.specs ->> ${k} ilike ${v} or (jsonb_typeof(l.specs -> ${k}) = 'array' and l.specs -> ${k} @> jsonb_build_array(${v}::text)) or (${k} in ('nuance','alliage','designation','essence') and coalesce(l.spec_designation, '') ilike '%' || ${v} || '%'))`);
+    }
+    if (c.min != null && Number.isFinite(c.min)) {
+      params.push(c.min);
+      where.push(`lbc_spec_bound(l.specs, ${k}, 'max') >= $${params.length}`);
+    }
+    if (c.max != null && Number.isFinite(c.max)) {
+      params.push(c.max);
+      where.push(`lbc_spec_bound(l.specs, ${k}, 'min') <= $${params.length}`);
+    }
+  }
+  if (f.certified) where.push("l.spec_certified");
+  if (f.minCompleteness) add("l.completeness >= ?", f.minCompleteness);
   if (excludeOrgId) add("l.seller_org_id <> ?", excludeOrgId);
   if (origin && f.maxDistanceKm) add("distance_km($1, $2, l.lat, l.lng) <= ?", f.maxDistanceKm);
   params.push(opts.favoritesOf ?? null);
@@ -402,9 +430,13 @@ async function queryCatalog(
       ? "l.total_price_cents asc"
       : opts.sort === "prix_t"
         ? "l.price_per_t_cents asc"
-        : opts.sort === "recent" || !origin
+        : opts.sort === "recent"
           ? "l.published_at desc nulls last"
-          : "distance_km asc nulls last, l.published_at desc";
+          : !origin
+            ? // Tri par défaut : une fiche plus complète gagne jusqu'à ~4 jours d'ancienneté (visibilité, K4).
+              "l.published_at + (l.completeness * interval '1 hour') desc nulls last"
+            : // Tri par défaut : une fiche plus complète compte comme jusqu'à 10 km plus proche.
+              "(distance_km($1, $2, l.lat, l.lng) - l.completeness / 10.0) asc nulls last, l.published_at desc";
   return db.query<CatalogRow>(
     `select l.*, round(l.lat::numeric, 2)::float as lat, round(l.lng::numeric, 2)::float as lng,
             case when $1::float is null then null else distance_km($1, $2, l.lat, l.lng) end as distance_km,

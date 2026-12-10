@@ -1,0 +1,97 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { testPhotos } from "./photo-helper";
+import { getDb, migrate, type Db } from "@/server/db";
+import { seed } from "@/server/seed";
+import { createLot } from "@/server/lots";
+import { SpecError } from "@/server/specs";
+import { startPurchase } from "@/server/transactions";
+
+let db: Db;
+
+async function makeOrg(name: string, sell: boolean) {
+  return (await db.one<{ id: string }>(
+    "insert into organizations(name, lat, lng, can_sell, can_buy, address, city) values ($1,48.58,7.75,$2,$3,'1 rue Test','Testville') returning id",
+    [name, sell, !sell],
+  ))!.id;
+}
+
+beforeAll(async () => {
+  db = await getDb();
+  await migrate(db);
+  await seed(db);
+});
+
+describe("Fiche technique à la création d'un lot", () => {
+  it("les référentiels sont copiés en base (définitions, nuances, questions de dangerosité)", async () => {
+    const n = await db.one<{ d: number; g: number; h: number }>(
+      "select (select count(*)::int from spec_field_definitions) d, (select count(*)::int from reference_grades) g, (select count(*)::int from hazard_questions) h",
+    );
+    expect(n!.d).toBeGreaterThan(50);
+    expect(n!.g).toBeGreaterThan(5);
+    expect(n!.h).toBeGreaterThanOrEqual(6);
+  });
+
+  it("publication avec contrôle : fiche obligatoire incomplète → refus détaillé", async () => {
+    const seller = await makeOrg("Vendeur fiche incomplète", true);
+    const err = await createLot(seller, { material: "acier", estimated_weight_kg: 500, price_per_t_eur: 300, non_dangerous: true }, { source: "photo", enforceSpecs: true }, db).catch((e) => e);
+    expect(err).toBeInstanceOf(SpecError);
+    expect((err as SpecError).issues.some((i) => i.key === "nuance")).toBe(true);
+  });
+
+  it("une réponse « oui » à une question de dangerosité bloque la publication, même brouillon", async () => {
+    const seller = await makeOrg("Vendeur lot dangereux", true);
+    await expect(
+      createLot(seller, { material: "bois", estimated_weight_kg: 500, price_per_t_eur: 100, publish: false, hazard_answers: { amiante: "oui" } }, { source: "manuel" }, db),
+    ).rejects.toThrow(/non dangereux/);
+  });
+
+  it("brouillon manuel : fiche enregistrée en version 1, désignation indexée, certificat sans document → « déclaré »", async () => {
+    const seller = await makeOrg("Vendeur fiche partielle", true);
+    const lot = await createLot(
+      seller,
+      { material: "acier", estimated_weight_kg: 400, price_per_t_eur: 300, publish: false, specs: { nuance: "S235JR", epaisseur: { min: 2, max: 3 } }, spec_provenance: { nuance: "certificat" } },
+      { source: "manuel" },
+      db,
+    );
+    const row = await db.one<{ spec_designation: string; spec_thickness_min_mm: number; spec_provenance: Record<string, string>; completeness: number; spec_label: string }>(
+      "select spec_designation, spec_thickness_min_mm, spec_provenance, completeness, spec_label from lots where id=$1",
+      [lot.id],
+    );
+    expect(row!.spec_designation).toBe("S235JR");
+    expect(Number(row!.spec_thickness_min_mm)).toBe(2);
+    expect(row!.spec_provenance.nuance).toBe("declare");
+    expect(row!.completeness).toBeGreaterThan(0);
+    expect(row!.spec_label).toBe("base");
+    const v = await db.query<{ version: number }>("select version from lot_spec_versions where lot_id=$1", [lot.id]);
+    expect(v.map((x) => x.version)).toEqual([1]);
+  });
+
+  it("valeur hors bornes refusée même en brouillon", async () => {
+    const seller = await makeOrg("Vendeur valeur absurde", true);
+    await expect(
+      createLot(seller, { material: "acier", estimated_weight_kg: 400, price_per_t_eur: 300, publish: false, specs: { epaisseur: { min: 5, max: 1 } } }, { source: "manuel" }, db),
+    ).rejects.toBeInstanceOf(SpecError);
+  });
+});
+
+describe("Fiche figée à la commande", () => {
+  it("la transaction conserve une copie de la fiche (version et valeurs) au moment de l'achat", async () => {
+    const seller = await makeOrg("Vendeur fiche figée", true);
+    const buyer = await makeOrg("Acheteur fiche figée", false);
+    const user = (await db.one<{ id: string }>("select id from users limit 1"))!.id;
+    const lot = await createLot(
+      seller,
+      { material: "acier", estimated_weight_kg: 1000, price_per_t_eur: 300, specs: { nuance: "S235JR" } },
+      { source: "manuel", seedPhotos: await testPhotos(db) },
+      db,
+    );
+    const { tx } = await startPurchase({ lotId: lot.id, buyerOrgId: buyer, userId: user, logistics: "enlevement" });
+    const t = await db.one<{ spec_snapshot: { specs: Record<string, unknown>; version: number }; spec_version: number }>("select spec_snapshot, spec_version from transactions where id=$1", [tx.id]);
+    expect(t!.spec_version).toBe(1);
+    expect(t!.spec_snapshot.specs.nuance).toBe("S235JR");
+    // Une modification ultérieure de la fiche ne touche pas la copie figée.
+    await db.query("update lots set specs = specs || '{\"nuance\":\"S355J2\"}'::jsonb where id=$1", [lot.id]);
+    const t2 = await db.one<{ spec_snapshot: { specs: Record<string, unknown> } }>("select spec_snapshot from transactions where id=$1", [tx.id]);
+    expect(t2!.spec_snapshot.specs.nuance).toBe("S235JR");
+  });
+});
