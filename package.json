@@ -25,7 +25,10 @@
     "ml:generate": "tsx ml/generate.ts",
     "ml:train": "tsx ml/train.ts",
     "ml:eval": "tsx ml/evaluate.ts",
-    "test:security": "vitest run tests/security tests/integration/subscription-fees.test.ts"
+    "test:security": "vitest run tests/security tests/integration/subscription-fees.test.ts",
+    "kb:build": "tsx --tsconfig tsconfig.json scripts/kb-build.ts",
+    "chuti:build": "tsx --tsconfig tsconfig.json scripts/chuti-build.ts",
+    "agent:eval": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/agent-eval.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
