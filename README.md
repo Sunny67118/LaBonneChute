@@ -53,6 +53,8 @@ Chaque service externe est facultatif ; l'état réel est affiché sur `/statut`
 | `npm run test:e2e` | Parcours de bout en bout (Playwright, Chromium mobile ; `npx playwright install chromium` la première fois) |
 | `npm run db:migrate` / `db:seed` / `db:reset` | Base de données (`db:reset` : PGlite uniquement, serveur arrêté) |
 | `npm run cron` | Tâches planifiées (libération auto, expirations, relances, résumés) |
+| `npm run seed:demo` / `seed:demo-large` | Données de démonstration ; `seed:demo-large` ajoute le jeu étendu (55 entreprises fictives, 48 sources, compte `connecte@demo` en formule Connecté). Aussi : `SEED_DEMO_LARGE=true` ou le bouton admin dans `/admin/radar` |
+| `npm run illustrations:build` | Exporte les illustrations SVG dans `public/illustrations` |
 | `npm run ml:eval` | Évaluation du modèle de prévision des flux (données synthétiques) → `docs/ML-EVAL.md` |
 | `npm run ml:generate` / `ml:train` | Séries synthétiques et modèle local (voir `ml/README.md`) |
 | `npm run build && npm start` | Production locale |
@@ -118,4 +120,6 @@ API publique : documentation OpenAPI sur `/api/docs` (JSON : `/api/openapi.json`
 - [ETAT.md](ETAT.md) : état d'avancement pour reprendre le travail.
 - [docs/DEMO.md](docs/DEMO.md) : guide de démo de 3 minutes.
 - [docs/MODEL-CARD.md](docs/MODEL-CARD.md), [docs/ML-EVAL.md](docs/ML-EVAL.md), [ml/README.md](ml/README.md) : radar d'approvisionnement (flux récurrents, prévisions, modèle ML).
+- [docs/RECETTE-UX.md](docs/RECETTE-UX.md) : recette de la simplification des écrans d'approvisionnement.
+- Pages publiques : `/comment-ca-marche`, `/connecteur-erp`, `/aide/tutoriels`, `/aide/glossaire`, `/design/illustrations` (catalogue des illustrations).
 - [SECURITY.md](SECURITY.md), [docs/AUDIT-SECRETS.md](docs/AUDIT-SECRETS.md), [docs/MODELE-DE-MENACES.md](docs/MODELE-DE-MENACES.md) : sécurité.

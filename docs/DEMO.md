@@ -29,3 +29,13 @@
 | Et si… ? | « Une source s'arrête » = Chutes S235, puis **Simuler**. | « Si mon principal fournisseur s'arrête, je le vois tout de suite. » |
 | Fiche source | Cliquer une source. | « L'acheteur voit une catégorie et une fourchette arrondie, jamais les volumes exacts de l'usine. » |
 | `vendeur@demo` → **Mes flux** | Ouvrir « Chutes S235 8–12 mm ». | « Le vendeur voit son score de régularité détaillé, ce que voient les acheteurs, et choisit sa visibilité. » |
+
+## Variante Connecté (jeu de démo étendu)
+
+Préparation : `npm run seed:demo-large` (ou le bouton « Ajouter le jeu de démo étendu » dans `/admin/radar`).
+
+| Écran | Ce que vous faites | Ce que vous dites |
+|---|---|---|
+| `acheteur@demo` → **Approvisionnement** | Montrer l'aperçu flouté. | « Les prévisions sont dans la formule Connecté. Le reste (fiche, alertes, suivi des sources) est ouvert à tous. » |
+| `connecte@demo` → **Approvisionnement** | Ouvrir un besoin : verdict, « Que faire maintenant ? », bascule Simple/Détaillé. | « Un feu tricolore, une phrase, une action. Le détail est là pour ceux qui le veulent. » |
+| `/connecteur-erp` | Montrer l'architecture et les cartes SAP / Divalto « En préparation ». | « Le connecteur est en préparation ; on peut s'inscrire pour être prévenu. » |

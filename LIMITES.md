@@ -89,7 +89,7 @@ Elles sont visibles dans l'application et signalées comme telles.
 
 ## 10. Flux récurrents et prévisions (chantier L)
 - **Aucune donnée réelle** : le modèle, les seuils et les valeurs a priori par famille sont réglés et évalués sur des séries **synthétiques** (« Données de démonstration »). Les métriques de `docs/ML-EVAL.md` ne sont pas une performance réelle ; il faudra plusieurs mois de flux réels pour la mesurer.
-- **Critères d'acceptation** (calculés dans `docs/ML-EVAL.md`) : (1) battre la référence naïve sur les flux réguliers : atteint ; (2) couverture P10–P90 entre 70 et 90 % : **atteint pour le ML (79–81 %), non atteint pour le niveau 0 aux horizons longs** (67–68 % à 8 et 12 semaines, biais à la hausse d'environ +15 % sur les flux en déclin) ; (3) « Données insuffisantes » pour un flux ponctuel : atteint ; (4) reproductibilité : atteinte.
+- **Critères d'acceptation** (calculés dans `docs/ML-EVAL.md`) : (1) battre la référence naïve sur les flux réguliers : atteint ; (2) couverture P10–P90 entre 70 et 90 % : **atteint pour le ML (74–81 %) ; non atteint pour le niveau 0 à 1 semaine** (92 %, fourchette trop large ; chiffres du jeu étendu de 63 sources, voir § 11) ; (3) « Données insuffisantes » pour un flux ponctuel : atteint ; (4) reproductibilité : atteinte.
 - La plateforme ne voit que les dépôts faits chez elle : un vendeur qui vend aussi ailleurs paraît moins régulier.
 - Couverture : les sources sont supposées indépendantes (une baisse générale de l'activité industrielle touche toutes les sources en même temps et n'est pas modélisée).
 - Part captable par défaut (50 %) et valeurs a priori par famille : **À VALIDER** avec les premiers pilotes.
@@ -97,3 +97,11 @@ Elles sont visibles dans l'application et signalées comme telles.
 - Les recommandations (« prévoyez environ 3 t de matière neuve d'ici le … ») sont des ordres de grandeur arrondis, pas des quantités à commander telles quelles.
 - **Responsabilité du vendeur sur la fiche** : le regroupement en flux s'appuie sur la fiche déclarée ; une fiche erronée fausse le flux et ses prévisions.
 - Les clauses CGU ajoutées ne s'appliquent qu'aux bases neuves (les textes déjà en base ne sont pas écrasés) : à mettre à jour depuis `/admin/textes` en production.
+
+## 11. Complément n° 5 — prévisions Connecté, démo étendue, visuels
+- **Connecteurs SAP et Divalto non développés** : seule la page de présentation et la liste d'attente existent. Leur statut reste « En préparation » tant qu'un connecteur n'a pas été testé sur un vrai système.
+- **Marques** : SAP et Divalto sont cités comme exemples d'ERP, sans logo ni partenariat ; à faire relire par un juriste avant toute communication commerciale.
+- **Données de démonstration** : le jeu étendu (55 entreprises fictives, 48 sources) est synthétique et signalé « démo » partout ; les chiffres clés de l'accueil sont aussi marqués « démo ». Aucune donnée réelle.
+- **Évaluation ML (63 sources synthétiques)** : critère 2 non atteint pour le **niveau 0 à 1 semaine** (couverture 92 % : fourchette trop large). Le ML est entre 74 et 81 % à tous les horizons.
+- **Règles commerciales « À VALIDER »** : Connecté ouvert à tous, frais de mise en service à l'activation du connecteur (voir DECISIONS).
+- Tests visuels Playwright : les captures de référence dépendent du moteur de rendu (macOS, Chromium mobile) ; à régénérer sur la CI si elle tourne sous Linux.

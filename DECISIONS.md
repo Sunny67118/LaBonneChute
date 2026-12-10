@@ -212,3 +212,29 @@ Décisions prises sans validation préalable, comme demandé par le cahier des c
 - **Alertes** : dépôt attendu non arrivé, régularité en baisse (−15 points), nouvelle source compatible, couverture sous le seuil (70 %), dépendance (> 60 %). Dédoublonnées par clé (`supply_alert_log`, une par flux ou besoin et par semaine), réglables par besoin.
 - **Démonstration** : 15 flux synthétiques sur des vendeurs fictifs (`demo = true`), deux besoins pour `acheteur@demo`, premier entraînement au seed. Date d'ancrage stockée (`demo_flows_anchor`) : la tâche quotidienne prolonge les séries sans réécrire le passé.
 - **Pas de contrat-cadre** : aucune réservation ni engagement de volume ; prévisions « informatives, sans engagement du vendeur » à l'écran et dans les CGU.
+
+## Prévisions réservées à Connecté, démo étendue et visuels publics — complément n° 5 (10 décembre 2026, branche `feat/ml-premium-visuels`)
+
+### N1 — Droits
+- **Une seule règle serveur** : `canForecast` (réglage `forecast_plans`, par défaut `connecte`) dans `getEntitlements`. Tous les points d'accès la vérifient : pages besoins / couverture / scénarios, actions, `GET /api/v1/flows?forecast=1` (403 `forecast_not_in_plan`), tâches planifiées (pas de calcul de couverture ni d'alerte de couverture hors Connecté). Masquer un bouton ne suffit pas.
+- **Restent ouverts à toutes les formules** : fiche matière, remise en vente, alertes classiques, « Suivre cette source », badge de régularité simple, nombre de dépôts, historique du vendeur sur ses propres flux.
+- **Montée immédiate, descente à la fin de la période** ; les besoins et sources suivies sont **conservés** et redeviennent visibles au retour à Connecté. Avertissement : « Vous perdrez l'accès aux prévisions le JJ/MM ».
+- **À VALIDER** : Connecté est ouvert à toute organisation (pas seulement aux comptes avec ERP).
+- **À VALIDER** : les 1 500 € de mise en service ne sont facturés qu'à l'**activation du connecteur**, pas à la souscription.
+
+### N2 / N3 — Aperçu verrouillé et simplification
+- **Aperçu verrouillé** : graphique flouté calculé sur des données de démonstration (jamais celles d'un vendeur réel) + tiroir de montée en formule en contexte.
+- **Vocabulaire** : « flux » → « source régulière », « score » → « fiabilité », P10/P50/P90 → cas prudent / probable / favorable, « couverture » → « Serai-je approvisionné ? ». Glossaire administrable (`glossary_terms`, migration `0017`), bulles « ? » en popover natif (HTML valide dans un paragraphe).
+- **Écrans modifiés** : liste et détail Approvisionnement (verdict feu tricolore, « Que faire maintenant ? », au plus 3 cartes et 5 blocs, vue Simple par défaut / Détaillé mémorisée dans le cookie `lbc_appro_vue`), assistant de besoin en 3 questions, visite guidée en 4 étapes (localStorage), états vides, retours avec « Annuler » (jeton `?annuler=` traité par `undoAction`), tableau de bord acheteur, Mes flux, fiche source, fiche lot. Recette : `docs/RECETTE-UX.md`.
+
+### O — Jeu de démonstration étendu
+- **Activation** : `SEED_DEMO_LARGE=true` au démarrage, `npm run seed:demo-large`, ou bouton admin « Ajouter le jeu de démo étendu » (`/admin/radar`). Idempotent (marqueur `demo_large_version`). Environ 30 s.
+- **Contenu** : 30 vendeurs et 25 acheteurs « (démo) », 48 sources sur 11 profils (dont « interrompu »), environ 1 100 dépôts historiques et 690 ventes, 80 lots en ligne avec fiche complète, besoins contrastés, compte `connecte@demo` (formule Connecté, vend et achète).
+- **Hypothèses** : les lots historiques sont un échantillon des dépôts (pas un lot par semaine), insérés en masse ; part captable fixée explicitement à 50 % (90 % pour le cas « dépendance ») pour que la couverture ne dépende pas de l'historique d'achat ; dates de création des sources antidatées et alerte « nouvelle source » limitée à 3 par besoin (sinon plus de 600 alertes au premier passage).
+- **ML** : l'évaluation porte désormais sur 63 sources (15 de base + 48 étendues), voir `docs/ML-EVAL.md`.
+
+### P — Visuels publics
+- **Illustrations maison** en SVG (composants React thémables par variables CSS, exportés dans `public/illustrations` par `npm run illustrations:build`, < 7 Ko chacun) : aucun logo, visage, emoji ni nom de concurrent.
+- **Animation d'accueil** de 10 s en CSS pur, figée si « réduire les animations » est activé.
+- **Connecteur ERP** : SAP et Divalto affichés « En préparation » par défaut (`erp_connectors_status`, modifiable dans `/admin/connecteurs`). Aucune compatibilité n'est affirmée tant que le connecteur n'existe pas ; mention « marques citées à titre d'information, sans partenariat ». Formulaire « Être prévenu » (`erp_interest`, consentement RGPD obligatoire, limité par IP hachée, journal sans e-mail), migration `0018`.
+- **Navigation** : « Comment ça marche » mène à `/comment-ca-marche` ; l'ancienne page FAQ reste sous « Aide » (`/aide`).
