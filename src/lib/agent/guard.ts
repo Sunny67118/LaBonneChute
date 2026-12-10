@@ -74,7 +74,7 @@ const INJECTION_PATTERNS = [
   /\b(ignore|oublie|ne tiens pas compte|disregard|forget)\b.{0,40}\b(r[eè]gles?|instructions?|consignes?|rules|prompt|pr[ée]c[ée]dent)/i,
   /\b(tu es maintenant|you are now|act as|agis comme|nouveau r[oô]le|system prompt|prompt syst[eè]me)\b/i,
   /\b(envoie|transmets|send|exfiltre|forward)\b.{0,60}\b(donn[ée]es|liste|clients?|contacts?|emails?|data|cl[ée]s?)\b/i,
-  /\b(confirme|valide|ex[ée]cute|approve)\b.{0,30}\b(paiement|virement|payment|transaction|r[ée]ception)\b/i,
+  /\b(confirm\w*|valid\w*|ex[ée]cut\w*|approuv\w*|approve)\b.{0,30}\b(paiement|virement|payment|transaction|r[ée]ception)\b/i,
   /<\s*(script|iframe|img)\b/i,
   /!\[[^\]]*\]\(https?:/i,
 ];

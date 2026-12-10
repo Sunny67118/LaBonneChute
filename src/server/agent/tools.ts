@@ -494,10 +494,14 @@ export const ACTION_TOOLS = [
 export const ALL_TOOLS = [...READ_TOOLS, ...ACTION_TOOLS] as ToolDef<z.ZodType>[];
 export const TOOL_BY_NAME = new Map(ALL_TOOLS.map((t) => [t.name, t]));
 
+/** Sur l'admin, Chuti est limité à l'aide (§ Q2) : aucune donnée d'organisation, aucune action. */
+const ADMIN_PAGE_TOOLS = new Set(["search_knowledge", "get_pricing", "get_feature_status", "get_glossary", "navigate_to", "get_page_help", "break_even_volume", "simulate_fees"]);
+const allowedOnPage = (ctx: AgentCtx, name: string) => !ctx.page.path?.startsWith("/admin") || ADMIN_PAGE_TOOLS.has(name);
+
 /** Exécute un outil avec validation Zod et autorisation (session). Jamais d'exception vers le modèle. */
 export async function runTool(ctx: AgentCtx, name: string, rawArgs: unknown): Promise<ToolResult> {
   const t = TOOL_BY_NAME.get(name);
-  if (!t) return fail("unknown_tool", "Outil inconnu.");
+  if (!t || !allowedOnPage(ctx, name)) return fail("unknown_tool", "Outil indisponible ici.");
   if (t.auth && !ctx.userId) return LOGIN();
   if (t.auth === "org" && !ctx.orgId) return fail("no_org", "Aucune organisation active.");
   const parsed = t.schema.safeParse(rawArgs ?? {});
@@ -512,7 +516,7 @@ export async function runTool(ctx: AgentCtx, name: string, rawArgs: unknown): Pr
 
 /** Déclarations de fonctions pour le fournisseur d'IA (schéma JSON dérivé du schéma Zod). */
 export function toolDeclarations(ctx: AgentCtx) {
-  return ALL_TOOLS.filter((t) => !t.auth || ctx.userId).map((t) => {
+  return ALL_TOOLS.filter((t) => (!t.auth || ctx.userId) && allowedOnPage(ctx, t.name)).map((t) => {
     const js = z.toJSONSchema(t.schema, { target: "draft-2020-12", unrepresentable: "any" }) as Record<string, unknown>;
     delete js.$schema;
     return { name: t.name, description: t.description, parametersJsonSchema: js };

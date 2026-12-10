@@ -101,3 +101,15 @@
 @keyframes chuti-sway { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-2deg); } }
 @keyframes chuti-dot { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
 @keyframes chuti-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+/* Mise en surbrillance d'une ancre déclarée (data-agent-anchor) */
+.chuti-highlight {
+  outline: 3px solid var(--accent, #0e764a);
+  outline-offset: 4px;
+  border-radius: 12px;
+  transition: outline-color 300ms;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .chuti-highlight { animation: chuti-glow 1.2s ease-in-out 2; }
+}
+@keyframes chuti-glow { 50% { outline-color: color-mix(in oklab, var(--accent, #0e764a) 35%, transparent); } }

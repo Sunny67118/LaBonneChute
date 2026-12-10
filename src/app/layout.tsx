@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { Suspense } from "react";
 import "./globals.css";
 import { Toaster } from "@/components/toaster";
+import { ChutiLauncher } from "@/components/chuti/launcher";
 
 export const dynamic = "force-dynamic";
 
@@ -36,6 +37,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         {children}
         <Suspense fallback={null}>
           <Toaster />
+        </Suspense>
+        {/* Chuti, l'assistant IA : bouton léger partout, panneau chargé à la demande */}
+        <Suspense fallback={null}>
+          <ChutiLauncher />
         </Suspense>
         <script
           nonce={nonce}

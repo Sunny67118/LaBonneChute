@@ -66,7 +66,7 @@ async function breakerOpen(s: AgentSettings): Promise<boolean> {
 
 async function limitsReached(ctx: AgentCtx, s: AgentSettings, clientKey: string): Promise<boolean> {
   const day = 86_400;
-  if (!(await rateLimit(`agent:burst:${ctx.userId ?? clientKey}`, 10, 60))) return true;
+  if (!(await rateLimit(`agent:burst:${ctx.userId ?? clientKey}`, s.burst_per_minute, 60))) return true;
   if (ctx.userId) {
     if (!(await rateLimit(`agent:user:${ctx.userId}`, s.user_daily_limit, day))) return true;
     if (ctx.orgId && !(await rateLimit(`agent:org:${ctx.orgId}`, s.org_daily_limit, day))) return true;
@@ -113,7 +113,9 @@ const AMOUNTS = /\d[\d\s  .,]*\s?(?:€|%)/g;
 /** Contrôle de vérité : chaque montant ou pourcentage de la réponse doit venir d'un outil ou d'un passage de ce tour. */
 export function unsupportedAmounts(answer: string, corpus: string): string[] {
   const c = norm(corpus);
-  return [...answer.matchAll(AMOUNTS)].map((m) => m[0]).filter((a) => !c.includes(norm(a)));
+  const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // Frontière numérique : « 99 € » ne doit pas être validé par « 159 € »
+  return [...answer.matchAll(AMOUNTS)].map((m) => m[0]).filter((a) => !new RegExp(`(?<![\\d.,])${esc(norm(a))}`).test(c));
 }
 
 /** Filtre de flux : n'émet que des segments « fermés » (pas de lien coupé en deux), nettoyés. */

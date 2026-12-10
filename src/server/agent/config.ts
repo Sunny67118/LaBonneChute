@@ -29,6 +29,7 @@ export const DEFAULT_AGENT_SETTINGS = {
   user_daily_limit: 80,
   org_daily_limit: 300,
   anon_daily_limit: 30,
+  burst_per_minute: 10,
   max_message_chars: 1200,
   max_history_messages: 10,
   proactive_tips: true,

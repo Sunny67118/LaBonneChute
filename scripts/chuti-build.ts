@@ -16,7 +16,6 @@ import path from "node:path";
 
 const ROOT = process.cwd();
 const SRC = path.join(ROOT, "public/brand/mascotte/chuti.svg");
-const OUT = path.join(ROOT, "src/components/chuti/chuti-art.generated.tsx");
 
 export interface Node {
   tag: string;
@@ -111,7 +110,7 @@ export function geometry(n: Node, out: string[] = []): string[] {
   return out;
 }
 
-export function build(src: string): string {
+export function build(src: string): { head: string; body: string } {
   const svg = parseSvg(src);
   const viewBox = svg.attrs.find(([k]) => k === "viewBox")?.[1] ?? "0 0 420 460";
   const defs = svg.children.find((c) => c.tag === "defs");
@@ -135,33 +134,48 @@ export function build(src: string): string {
     .map((d) => (d.tag === "filter" ? `${I}{!lite && (\n${emit(d, ids, I + "  ")}\n${I})}` : emit(d, ids, I)))
     .join("\n");
 
-  return `// FICHIER GÉNÉRÉ par scripts/chuti-build.ts à partir de public/brand/mascotte/chuti.svg — NE PAS MODIFIER À LA MAIN.
+  const header = `// FICHIER GÉNÉRÉ par scripts/chuti-build.ts à partir de public/brand/mascotte/chuti.svg — NE PAS MODIFIER À LA MAIN.
 // Le dessin officiel de Chuti est utilisé tel quel : seuls les identifiants sont préfixés et les éléments regroupés.
+`;
+  const head = `${header}// Partie « tête » (avatar, bouton flottant) : seule partie chargée sur toutes les pages.
 export const CHUTI_VIEWBOX = ${JSON.stringify(viewBox)};
 /** Cadrage « tête et casque » (avatar) : haut du personnage, sans le badge texte. */
 export const CHUTI_HEAD_VIEWBOX = "66 34 236 236";
 
-export function ChutiArt({ uid, lite = false, headOnly = false }: { uid: string; lite?: boolean; headOnly?: boolean }) {
+export function ChutiDefs({ uid, lite = false }: { uid: string; lite?: boolean }) {
+  return (
+    <defs>
+${defsOut}
+    </defs>
+  );
+}
+
+export function ChutiHead({ uid, lite = false }: { uid: string; lite?: boolean }) {
   return (
     <>
-      <defs>
-${defsOut}
-      </defs>
-      {!headOnly && (
-        <>
-${group("ombre", emitAll(by("ombre"), I + "    "), I + "  ")}
-${group("pattes", emitAll(by("pattes"), I + "    "), I + "  ")}
-${group("corps", emitAll(by("corps").slice(0, 2), I + "    ") + "\n" + group("aile-droite", emitAll(by("aile-droite"), I + "      "), I + "    ") + "\n" + emitAll(by("corps").slice(2), I + "    "), I + "  ")}
-${group("aile-gauche", emitAll(by("aile-gauche"), I + "    "), I + "  ")}
-        </>
-      )}
 ${group("cou", emitAll(by("cou"), I + "  "))}
 ${group("tete", emitAll(by("tete"), I + "  ") + "\n" + group("yeux", emitAll(by("yeux"), I + "    "), I + "  ") + "\n" + group("bec", emitAll(by("bec"), I + "    "), I + "  ") + "\n" + `${I}  <g className="chuti-casque" data-part="casque" id={\`chuti-casque-\${uid}\`}>\n${casqueOut}\n${I}  </g>`)}
     </>
   );
 }
 `;
+  const bodyOut = `${header}// Partie « corps » (pleine taille) : chargée seulement avec le panneau ou les pages qui affichent Chuti en entier.
+export function ChutiBody({ uid, lite = false }: { uid: string; lite?: boolean }) {
+  return (
+    <>
+${group("ombre", emitAll(by("ombre"), I + "  "))}
+${group("pattes", emitAll(by("pattes"), I + "  "))}
+${group("corps", emitAll(by("corps").slice(0, 2), I + "  ") + "\n" + group("aile-droite", emitAll(by("aile-droite"), I + "    "), I + "  ") + "\n" + emitAll(by("corps").slice(2), I + "  "))}
+${group("aile-gauche", emitAll(by("aile-gauche"), I + "  "))}
+    </>
+  );
 }
+`;
+  return { head, body: bodyOut };
+}
+
+const OUT_HEAD = path.join(ROOT, "src/components/chuti/chuti-head.generated.tsx");
+const OUT_BODY = path.join(ROOT, "src/components/chuti/chuti-body.generated.tsx");
 
 if (process.argv[1] && /chuti-build/.test(process.argv[1])) {
   if (!existsSync(SRC)) {
@@ -169,15 +183,20 @@ if (process.argv[1] && /chuti-build/.test(process.argv[1])) {
     process.exit(1);
   }
   const out = build(readFileSync(SRC, "utf8"));
+  const files: [string, string][] = [
+    [OUT_HEAD, out.head],
+    [OUT_BODY, out.body],
+  ];
   if (process.argv.includes("--check")) {
-    const cur = existsSync(OUT) ? readFileSync(OUT, "utf8") : "";
-    if (cur !== out) {
-      console.error("chuti-art.generated.tsx n'est pas à jour : lancez npm run chuti:build");
-      process.exit(1);
+    for (const [f, c] of files) {
+      if (!existsSync(f) || readFileSync(f, "utf8") !== c) {
+        console.error(`${path.relative(ROOT, f)} n'est pas à jour : lancez npm run chuti:build`);
+        process.exit(1);
+      }
     }
     console.log("Chuti : composant à jour.");
   } else {
-    writeFileSync(OUT, out);
-    console.log(`Chuti : ${path.relative(ROOT, OUT)} écrit.`);
+    for (const [f, c] of files) writeFileSync(f, c);
+    console.log("Chuti : composants tête et corps écrits.");
   }
 }
