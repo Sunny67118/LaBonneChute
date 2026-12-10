@@ -18,6 +18,14 @@ export const DEFAULT_SETTINGS = {
   vat_rate: { value: 0.2, description: "Taux de TVA appliqué aux factures La Bonne Chute" },
   transport_factor_kgco2e_per_tkm: { value: null, description: "Facteur d'émission transport (kgCO2e / t·km) — À VALIDER (ADEME)" },
   rse_option_monthly_cents: { value: 3900, description: "Option certificat RSE complet seul (Essentiel), €/mois en centimes" },
+  feature_flow_ml: { value: true, description: "Radar d'approvisionnement : prévision ML activée (sinon statistiques seules). La variable FEATURE_FLOW_ML=off la coupe aussi." },
+  ml_min_weeks: { value: 12, description: "Prévision ML : semaines d'historique minimum par flux" },
+  ml_min_deposits: { value: 6, description: "Prévision ML : nombre de dépôts minimum par flux" },
+  flow_min_deposits: { value: 2, description: "Prévision statistique : dépôts minimum (sinon « données insuffisantes »)" },
+  capturable_share_default: { value: 0.5, description: "Part captable prudente par défaut (part de la production d'un flux qu'un acheteur obtient) — À VALIDER" },
+  coverage_target_probability: { value: 0.9, description: "Probabilité de couverture visée pour les recommandations" },
+  coverage_alert_threshold: { value: 0.7, description: "Alerte si la probabilité de couvrir le besoin passe sous ce seuil" },
+  dependency_alert_share: { value: 0.6, description: "Alerte de dépendance si une source porte plus de cette part du besoin" },
   company_legal: {
     value: {
       name: "La Bonne Chute (projet étudiant)",
