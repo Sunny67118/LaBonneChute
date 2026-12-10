@@ -7,7 +7,7 @@ import { writeFileSync } from "node:fs";
 import { backtest, metrics, perFlowChoice, METHOD_LABELS, type EvalRow, type Method } from "../src/lib/forecast/backtest";
 import { DEFAULT_GBM } from "../src/lib/forecast/gbm";
 import { FEATURE_NAMES } from "../src/lib/forecast/ml";
-import { ANCHOR, arg, syntheticSeries } from "./common";
+import { ANCHOR, arg, specsOf, syntheticSeries } from "./common";
 
 const testWeeks = Number(arg("test-weeks", "16"));
 const seeds = arg("seeds", "2026,2027,2028").split(",").map(Number);
@@ -42,9 +42,9 @@ function calib(rows: EvalRow[], m: Method) {
 
 const lines: string[] = [];
 const P = (s = "") => lines.push(s);
-P("# Évaluation du modèle de prévision des flux (chantier L)");
+P("# Évaluation du modèle de prévision des flux (chantiers L et O)");
 P();
-P("> **Données de démonstration.** Toutes les métriques ci-dessous sont calculées sur des séries **synthétiques** (`src/lib/forecast/synthetic.ts`) : 15 profils de flux × " + seeds.length + " graines. Elles vérifient que la chaîne de calcul fonctionne et comparent les méthodes entre elles ; **elles ne mesurent pas une performance réelle**, qui ne pourra être établie qu'avec des flux réels sur plusieurs mois.");
+P("> **Données de démonstration.** Toutes les métriques ci-dessous sont calculées sur des séries **synthétiques** (`src/lib/forecast/synthetic.ts`) : " + specsOf().length + " flux (" + new Set(specsOf().map((x) => x.profile)).size + " profils, jeu de démonstration étendu du chantier O, 24 mois) × " + seeds.length + " graines. Elles vérifient que la chaîne de calcul fonctionne et comparent les méthodes entre elles ; **elles ne mesurent pas une performance réelle**, qui ne pourra être établie qu'avec des flux réels sur plusieurs mois.");
 P();
 P(`Fichier généré par \`npm run ml:eval\` (ancrage ${ANCHOR.toISOString().slice(0, 10)}, ${testWeeks} origines de test par flux, horizons ${HORIZONS.join(", ")} semaines, durée ${(ms / 1000).toFixed(1)} s). Ne pas modifier à la main.`);
 P();
@@ -81,7 +81,10 @@ P(`| 2. Couverture P10–P90 entre ≈ 70 % et 90 % | ML : ${ok(c2ml)} ; niveau 
 P("| 3. Flux ponctuel ou données insuffisantes → « Données insuffisantes » | ✅ atteint | Vérifié par les tests (`tests/unit/forecast.test.ts`, `tests/integration/flows.test.ts` : flux « 316-ponctuel » sans aucun chiffre) |");
 P(`| 4. Résultats reproductibles (graine fixée) | ${ok(c4)} | Deuxième exécution de la graine ${seeds[0]} identique ligne à ligne |`);
 P();
-if (!c2ml || !c2st) P("Le critère 2 n'est pas atteint à tous les horizons : voir LIMITES.md (fourchettes un peu trop étroites aux horizons longs).");
+if (!c2ml || !c2st) {
+  const off = covs.filter((x) => !inRange(x.c)).map((x) => `${x.m === "ml" ? "ML" : "niveau 0"} à ${x.h} sem. (${pct(x.c)} : fourchette trop ${x.c > 0.905 ? "large" : "étroite"})`);
+  P(`Le critère 2 n'est pas atteint partout : ${off.join(", ")}. Voir LIMITES.md.`);
+}
 P();
 P("## Résultats par horizon");
 P();

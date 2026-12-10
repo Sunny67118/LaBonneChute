@@ -12,7 +12,7 @@ export interface SynthSpec {
   label: string;
   material: string;
   designation: string;
-  profile: "hebdomadaire" | "bimensuel" | "mensuel" | "saisonnier" | "declin" | "croissance" | "erratique" | "ponctuel" | "declare_non_tenu" | "rupture";
+  profile: "hebdomadaire" | "bimensuel" | "mensuel" | "saisonnier" | "declin" | "croissance" | "erratique" | "ponctuel" | "declare_non_tenu" | "rupture" | "interrompu";
   baseKg: number;
   startWeeksAgo: number; // à la date d'ancrage
   declared?: Declared;
@@ -47,6 +47,7 @@ const MEAN_GAP: Record<SynthSpec["profile"], number> = {
   ponctuel: 9999,
   declare_non_tenu: 30,
   rupture: 7,
+  interrompu: 7,
 };
 
 /** Facteur saisonnier : creux d'été (juillet-août) et de fin d'année. */
@@ -117,6 +118,13 @@ export function generateFlow(spec: SynthSpec, anchor: Date, until: Date, seed = 
     const jitter = spec.profile === "erratique" ? 1 : spec.profile === "mensuel" ? 0.15 : 0.1;
     t += Math.max(2, gap * (1 + jitter * rng.normal())) * DAY;
   }
+  if (spec.profile === "interrompu") {
+    // Arrêt d'environ 13 semaines au milieu de l'historique (atelier fermé, chantier perdu), puis reprise.
+    const all = [...weeks.values()];
+    const a = Math.floor(all.length * 0.45);
+    const b = Math.min(all.length, a + 13);
+    for (let i = a; i < b; i++) Object.assign(all[i], { deposits: 0, qty_kg: 0, conform: 0, disputes: 0 });
+  }
   if (spec.profile === "rupture") {
     // Après les deux tiers de l'historique : nouvelle nuance, volumes plus faibles.
     const all = [...weeks.values()];
@@ -131,6 +139,61 @@ export function generateFlow(spec: SynthSpec, anchor: Date, until: Date, seed = 
   return [...weeks.values()];
 }
 
-export function generateAll(anchor: Date, until: Date, seed = 2026) {
-  return SYNTH_FLOWS.map((s) => ({ spec: s, weeks: generateFlow(s, anchor, until, seed) }));
+export function generateAll(anchor: Date, until: Date, seed = 2026, specs: SynthSpec[] = SYNTH_FLOWS) {
+  return specs.map((s) => ({ spec: s, weeks: generateFlow(s, anchor, until, seed) }));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Jeu de démonstration étendu (chantier O) : 48 flux supplémentaires, 24 mois, tous les profils
+// ---------------------------------------------------------------------------------------------
+
+interface Family {
+  material: string;
+  items: [label: string, designation: string, baseKg: number][];
+}
+const FAMILIES: Family[] = [
+  { material: "acier", items: [["Chutes de tôle S235", "S235JR", 1400], ["Tôles S355", "S355J2", 1100], ["Tubes carrés S235", "S235JR", 700], ["Tôles DC01", "DC01", 900], ["Ronds 42CrMo4", "42CrMo4", 350], ["Tôles galvanisées DX51D", "DX51D", 600], ["Profilés IPE S275", "S275JR", 1600], ["Fers plats S235", "S235JR", 500]] },
+  { material: "inox", items: [["Tôles inox 304L", "1.4307", 500], ["Tubes inox 316L", "1.4404", 260], ["Barres inox 303", "1.4305", 180], ["Tôles inox 430", "1.4016", 400]] },
+  { material: "aluminium", items: [["Tôles alu 5754", "5754", 320], ["Profilés alu 6060", "6060", 380], ["Plaques alu 5083", "5083", 260], ["Profilés 6063 thermolaqués", "6063", 300], ["Tôles alu 1050", "1050", 200]] },
+  { material: "cuivre_laiton", items: [["Laiton CuZn39Pb3", "CuZn39Pb3", 140], ["Tubes cuivre Cu-DHP", "Cu-DHP", 90], ["Chutes cuivre Cu-ETP", "Cu-ETP", 120]] },
+  { material: "bois", items: [["Chutes de chêne", "Chêne", 500], ["Panneaux contreplaqué bouleau", "Contreplaqué bouleau", 700], ["Panneaux MDF", "MDF", 1200], ["Panneaux OSB3", "OSB3", 900], ["Chutes de hêtre", "Hêtre", 450], ["Épicéa raboté", "Épicéa", 1000]] },
+  { material: "plastique", items: [["Plaques PEHD", "PEHD", 260], ["Plaques PMMA", "PMMA", 150], ["Plaques polycarbonate", "Polycarbonate", 140], ["Chutes PP", "PP", 300], ["PVC expansé", "PVC expansé", 220]] },
+];
+/** Répartition des 48 profils : tous représentés, dont 3 flux « interrompus puis repris ». */
+const PROFILE_MIX: [SynthSpec["profile"], number][] = [
+  ["hebdomadaire", 12], ["bimensuel", 7], ["mensuel", 6], ["saisonnier", 5], ["croissance", 4], ["declin", 3],
+  ["erratique", 4], ["interrompu", 3], ["ponctuel", 1], ["declare_non_tenu", 2], ["rupture", 1],
+];
+const PROFILE_SUFFIX: Record<SynthSpec["profile"], string> = {
+  hebdomadaire: "", bimensuel: "", mensuel: "", saisonnier: " (saisonnier)", declin: " (activité en baisse)", croissance: " (activité en hausse)",
+  erratique: " (irrégulier)", ponctuel: " (surstock)", declare_non_tenu: " (déclaré hebdomadaire)", rupture: " (changement de nuance)", interrompu: " (interrompu puis repris)",
+};
+
+/** Liste déterministe des flux du jeu étendu (codes « L01 » à « L48 »). */
+export function largeFlowSpecs(): SynthSpec[] {
+  const rng = new Rng(seedOf("lbc-demo-large"));
+  const profiles = PROFILE_MIX.flatMap(([p, n]) => Array.from({ length: n }, () => p));
+  const all = FAMILIES.flatMap((f) => f.items.map((it) => ({ material: f.material, it })));
+  return profiles.map((profile, i) => {
+    const { material, it } = all[(i * 7) % all.length];
+    const [label, designation, baseKg] = it;
+    const start = profile === "ponctuel" ? 20 : profile === "croissance" ? 70 + Math.floor(rng.next() * 30) : 104 - Math.floor(rng.next() * 8);
+    const spec: SynthSpec = {
+      code: `L${String(i + 1).padStart(2, "0")}`,
+      label: `${label}${PROFILE_SUFFIX[profile]}`,
+      material,
+      designation,
+      profile,
+      baseKg: Math.round(baseKg * (0.7 + rng.next() * 0.6)),
+      startWeeksAgo: start,
+    };
+    if (profile === "declare_non_tenu") spec.declared = { frequency: "hebdomadaire", volume_kg: spec.baseKg };
+    else if (profile === "hebdomadaire" && i % 3 === 0) spec.declared = { frequency: "hebdomadaire", volume_kg: spec.baseKg, weekdays: [1 + (i % 5)] };
+    return spec;
+  });
+}
+
+export const LARGE_FLOWS: SynthSpec[] = largeFlowSpecs();
+
+/** Spécification d'un flux de démonstration (jeu de base ou étendu) à partir de son code. */
+export const specByCode = (code: string) => SYNTH_FLOWS.find((s) => s.code === code) ?? LARGE_FLOWS.find((s) => s.code === code) ?? null;

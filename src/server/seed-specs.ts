@@ -25,7 +25,7 @@ function rng(seed: string) {
   };
 }
 
-interface LotLite {
+export interface LotLite {
   id: string;
   material: string;
   form: string | null;
@@ -197,7 +197,7 @@ export function demoSpecs(lot: LotLite, level: 0 | 1 | 2, r: () => number): { sp
   return { specs: s, provenance: p };
 }
 
-async function demoCertificatePdf(designation: string, coulee: string) {
+export async function demoCertificatePdf(designation: string, coulee: string) {
   const b = await PdfBuilder.create("DOCUMENT DE DÉMONSTRATION — aucune valeur contractuelle — La Bonne Chute (projet étudiant)");
   b.title("Certificat de réception 3.1 (EN 10204) — DOCUMENT DE DÉMONSTRATION");
   b.box("Ce document est FICTIF. Il illustre l'affichage d'un certificat matière joint à un lot dans l'application. Il ne provient d'aucun producteur et n'atteste d'aucune mesure.");

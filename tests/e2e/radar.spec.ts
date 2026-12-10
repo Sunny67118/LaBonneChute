@@ -16,11 +16,14 @@ test("acheteur Essentiel : aperçu verrouillé, pas de prévision", async ({ pag
   await expect(page.getByText("Probabilité de couvrir le besoin")).toHaveCount(0);
 });
 
-test.skip("acheteur : besoin de démonstration, couverture, scénario, fiche source", async ({ page }) => {
-  await login(page, "acheteur@demo");
+// Nécessite le jeu étendu (npm run seed:demo-large, ou /admin/radar) : compte connecte@demo.
+test("Connecté : besoins contrastés, couverture, scénario, fiche source", async ({ page }) => {
+  await login(page, "connecte@demo");
   await page.goto("/app/acheter/approvisionnement");
   await expect(page.getByText("Données de démonstration").first()).toBeVisible();
-  await page.getByText("Acier de construction pour l'atelier").click();
+  for (const n of ["bien couvert", "à surveiller", "non couvert", "source saisonnière", "une source dominante", "nouveau besoin"])
+    await expect(page.getByText(new RegExp(n)).first()).toBeVisible();
+  await page.getByText("Acier courant pour la production").click();
   await expect(page.getByRole("heading", { name: /Couverture prévue/ })).toBeVisible();
   await expect(page.getByText("Probabilité de couvrir le besoin")).toBeVisible();
   await page.getByLabel("Besoin multiplié par").fill("2");

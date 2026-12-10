@@ -8,6 +8,7 @@ const ACCOUNTS = [
   { email: "vendeur@demo", label: "Vendeur", who: "Métallerie Kléber (Strasbourg)", tone: "bg-accent-sell" },
   { email: "acheteur@demo", label: "Acheteur", who: "Atelier Fabrik'Est (Haguenau)", tone: "bg-accent-buy" },
   { email: "mixte@demo", label: "Les deux", who: "Menuiserie-Serrurerie du Ried : vend de l'acier, achète du bois", tone: "bg-[linear-gradient(90deg,var(--accent-sell)_50%,var(--accent-buy)_50%)]" },
+  { email: "connecte@demo", label: "Connecté", who: "Atelier Rhin Connecté : formule Connecté, prévisions d'approvisionnement (jeu étendu)", tone: "bg-accent" },
   { email: "admin@demo", label: "Admin", who: "Équipe La Bonne Chute", tone: "bg-text-3" },
 ];
 

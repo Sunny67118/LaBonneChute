@@ -14,6 +14,8 @@
     "db:migrate": "tsx --conditions=react-server scripts/db.ts migrate",
     "db:seed": "tsx --conditions=react-server scripts/db.ts seed",
     "db:reset": "tsx --conditions=react-server scripts/db.ts reset",
+    "seed:demo": "tsx --conditions=react-server scripts/seed-demo.ts",
+    "seed:demo-large": "tsx --conditions=react-server scripts/seed-demo.ts --large",
     "cron": "tsx --conditions=react-server scripts/cron.ts",
     "prepare": "git config core.hooksPath scripts/git-hooks 2>/dev/null || true",
     "create-admin": "tsx --conditions=react-server scripts/create-admin.ts",

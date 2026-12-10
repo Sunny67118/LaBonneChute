@@ -118,7 +118,10 @@ export default async function Home() {
           ].map((c) => (
             <div key={c.l}>
               <p className="tabular font-display text-4xl font-bold"><CountUp value={c.v} kind={c.kind} /></p>
-              <p className="text-sm text-text-2">{c.l}</p>
+              <p className="text-sm text-text-2">
+                {c.l}
+                {demo && <span className="ml-1.5 rounded-full border border-line px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-3">démo</span>}
+              </p>
             </div>
           ))}
         </div>

@@ -10,7 +10,7 @@ import { statsForecast } from "@/lib/forecast/engine";
 import { backtest, metrics, perFlowChoice, type Method } from "@/lib/forecast/backtest";
 import { MIN_HISTORY, trainMl, type FlowSeries, type MlModel } from "@/lib/forecast/ml";
 import { fillWeeks, isoDay, weekStart } from "@/lib/forecast/stats";
-import { SYNTH_FLOWS, generateFlow } from "@/lib/forecast/synthetic";
+import { generateFlow, specByCode } from "@/lib/forecast/synthetic";
 import { fmtQty } from "@/lib/forecast/coverage";
 
 /**
@@ -37,7 +37,7 @@ async function endJob(id: string, status: "ok" | "erreur", details: unknown, q: 
 // ---------------------------------------------------------------------------------------------
 
 export async function upsertDemoObservations(flowId: string, code: string, anchor: Date, now: Date, q: Queryable): Promise<number> {
-  const spec = SYNTH_FLOWS.find((s) => s.code === code);
+  const spec = specByCode(code);
   if (!spec) return 0;
   const weeks = generateFlow(spec, anchor, now);
   await q.query(
@@ -264,7 +264,8 @@ export async function supplyAlerts(now: Date, q: Queryable): Promise<number> {
       const fresh = await q.query<{ id: string; label: string }>(
         `select f.id, f.label from supply_flows f join organizations b on b.id = $1
          where f.material = $2 and f.status = 'actif' and f.organization_id <> $1 and f.created_at > now() - interval '7 days'
-           and distance_km(b.lat, b.lng, f.lat, f.lng) <= $3 and not exists (select 1 from need_flow_links l where l.need_id = $4 and l.flow_id = f.id)`,
+           and distance_km(b.lat, b.lng, f.lat, f.lng) <= $3 and not exists (select 1 from need_flow_links l where l.need_id = $4 and l.flow_id = f.id)
+         order by f.created_at desc limit 3`, // au plus 3 par besoin et par passage : pas de rafale
         [n.organization_id, n.material, n.radius_km, n.id],
       );
       for (const f of fresh)

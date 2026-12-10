@@ -152,6 +152,11 @@ async function seedExtra(db: Db) {
       const { seedDemoFlowsIfMissing } = await import("./seed-flows");
       await seedDemoFlowsIfMissing(q);
     }
+    // Jeu étendu (chantier O) : sur demande seulement (SEED_DEMO_LARGE=true), sinon via /admin/radar ou npm run seed:demo-large.
+    if (process.env.SEED_DEMO_LARGE === "true") {
+      const { seedDemoLarge } = await import("./seed-demo-large");
+      await seedDemoLarge(q);
+    }
   });
 }
 

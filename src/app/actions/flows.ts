@@ -10,6 +10,7 @@ import { DeclareSchema, setFollow, setLotFlow, updateFlow } from "@/server/flows
 import { NeedSchema, deleteNeed, linkFlow, saveNeed } from "@/server/supply";
 import { activateModel, deactivateModels, runFlowJobs } from "@/server/flow-jobs";
 import { UserError } from "@/lib/errors";
+import { isDemoMode } from "@/lib/demo";
 
 const ALERT_KEYS = ["missing", "regularity", "new_source", "coverage", "dominant"] as const;
 
@@ -136,6 +137,13 @@ export async function radarAdminAction(fd: FormData) {
       await activateModel(v);
       await audit("radar.activate", { userId: ctx.user.id, details: { version: v } });
       return withOk("/admin/radar", `Version ${v} activée (les prévisions seront recalculées à la prochaine tâche).`);
+    }
+    if (op === "seed_large") {
+      if (!isDemoMode()) throw new UserError("Jeu de démonstration réservé au mode démo.");
+      const { seedDemoLarge } = await import("@/server/seed-demo-large");
+      const r = await db.tx((q) => seedDemoLarge(q));
+      await audit("radar.seed_large", { userId: ctx.user.id, details: r ? { flows: r.flows, ms: r.ms } : { skipped: true } });
+      return withOk("/admin/radar", r ? `Jeu de démonstration étendu ajouté (${r.flows} flux, ${r.historicalLots} lots historiques, ${r.transactions} ventes, ${r.onlineLots} lots en ligne) en ${Math.round(r.ms / 1000)} s.` : "Jeu étendu déjà présent.");
     }
     if (op === "deactivate") {
       await deactivateModels();

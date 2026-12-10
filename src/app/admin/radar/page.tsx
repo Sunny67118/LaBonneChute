@@ -6,6 +6,8 @@ import { METHOD_LABELS, type Method, type Metrics } from "@/lib/forecast/backtes
 import { radarAdminAction } from "@/app/actions/flows";
 
 export const metadata = { title: "Radar d'approvisionnement" };
+// Jeu de démonstration étendu (≈ 20 à 40 s) : durée maximale de la fonction relevée.
+export const maxDuration = 300;
 
 const f3 = (x: number | null | undefined) => (x == null || !Number.isFinite(x) ? "—" : x.toLocaleString("fr-FR", { maximumFractionDigits: 3 }));
 const p = (x: number | null | undefined) => (x == null ? "—" : `${Math.round(x * 100)} %`);
@@ -15,6 +17,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const sp = await searchParams;
   await requireAdmin();
   const db = await getDb();
+  const largeDone = !!(await db.one("select 1 from settings where key = 'demo_large_version'"));
   const [enabled, models, jobs, counts, under] = await Promise.all([
     mlEnabled(db),
     db.query<{ version: string; status: string; trained_at: string; demo: boolean; dataset: Record<string, number>; metrics: { table?: Partial<Record<Method, Record<string, Metrics | null>>>; reason?: string; perFlow?: Record<string, { use: string }> } }>(
@@ -52,6 +55,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <form action={radarAdminAction}><input type="hidden" name="op" value="flag" /><input type="hidden" name="on" value={enabled ? "0" : "1"} /><Button variant="secondary">{enabled ? "Couper le ML" : "Activer le ML"}</Button></form>
         <form action={radarAdminAction}><input type="hidden" name="op" value="run" /><Button variant="secondary">Recalculer maintenant</Button></form>
         <form action={radarAdminAction}><input type="hidden" name="op" value="train" /><Button>Réentraîner et recalculer</Button></form>
+        {!largeDone && <form action={radarAdminAction}><input type="hidden" name="op" value="seed_large" /><Button variant="secondary">Ajouter le jeu de démo étendu</Button></form>}
         {active && <form action={radarAdminAction}><input type="hidden" name="op" value="deactivate" /><Button variant="ghost">Statistiques seules</Button></form>}
       </Card>
 
