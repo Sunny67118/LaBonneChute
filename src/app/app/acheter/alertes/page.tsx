@@ -37,7 +37,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           </form>
         </Card>
         <div className="mt-4 flex flex-col gap-2">
-          {alerts.length === 0 && <EmptyState title="Aucune alerte">Créez votre première alerte pour recevoir les lots proches de chez vous.</EmptyState>}
+          {alerts.length === 0 && <EmptyState chuti="Comment créer une alerte ?" title="Aucune alerte">Créez votre première alerte pour recevoir les lots proches de chez vous.</EmptyState>}
           {alerts.map((a) => (
             <Card key={a.id} className="flex flex-wrap items-center justify-between gap-2 p-4">
               <div>

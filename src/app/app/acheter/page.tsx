@@ -85,7 +85,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
 
       <Section title="Nouveautés pour vous" action={<Link href="/app/acheter/catalogue" className="text-sm font-semibold text-accent">Tout le catalogue</Link>}>
         {d.fresh.length === 0 ? (
-          <EmptyState title="Aucun lot dans votre rayon pour l'instant">Créez une alerte : vous serez prévenu dès qu&apos;un lot est publié.</EmptyState>
+          <EmptyState chuti="Comment trouver de la matière près de chez moi ?" title="Aucun lot dans votre rayon pour l'instant">Créez une alerte : vous serez prévenu dès qu&apos;un lot est publié.</EmptyState>
         ) : (
           <div className="-mx-1 flex snap-x snap-mandatory gap-4 overflow-x-auto px-1 pb-3 stagger" aria-label="Carrousel de lots">
             {d.fresh.map((l) => (

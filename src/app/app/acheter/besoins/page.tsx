@@ -31,7 +31,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </Card>
       </div>
       <div className="flex flex-col gap-2 lg:pt-20">
-        {reqs.length === 0 && <EmptyState title="Aucun cahier des charges">Créez-en un pour filtrer le catalogue sur la matière vraiment utilisable par votre atelier.</EmptyState>}
+        {reqs.length === 0 && <EmptyState chuti="À quoi sert un cahier des charges ?" title="Aucun cahier des charges">Créez-en un pour filtrer le catalogue sur la matière vraiment utilisable par votre atelier.</EmptyState>}
         {reqs.map((r, i) => {
           const n = counts[i];
           return (

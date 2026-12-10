@@ -151,7 +151,7 @@ export function AppShell(p: ShellProps) {
 
         <div className="flex flex-1">
           {/* ---------- Barre latérale (tablette / desktop) ---------- */}
-          <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-bg-1/60 p-3 lg:flex" aria-label="Navigation de l'espace">
+          <aside className="sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-bg-1/60 p-3 lg:flex" aria-label="Navigation de l'espace" data-agent-anchor="nav-principale">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.div key={mode} className="flex flex-col gap-1" initial="hidden" animate="show" exit="hidden">
                 <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-text-3">{mode === "sell" ? "Vendre" : "Acheter"}</p>

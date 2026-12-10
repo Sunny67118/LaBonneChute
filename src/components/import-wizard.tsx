@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Check, FileSpreadsheet } from "lucide-react";
 import { useState } from "react";
 import { Alert, Button, Card, Field, Select, Table } from "./ui";
+import { AskChuti, suggestChuti } from "./chuti/ask-chuti";
 
 type Mapping = Record<string, string | undefined>;
 interface Result { line: number; ok: boolean; errors: string[]; warnings?: string[] }
@@ -25,7 +26,11 @@ export function ImportWizard({ fields }: { fields: { key: string; label: string;
   }
   async function validate(rows = data?.rows ?? [], m = mapping) {
     const r = await fetch("/api/import/validate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows, mapping: m }) });
-    setResults((await r.json()).results);
+    const res: Result[] = (await r.json()).results;
+    setResults(res);
+    const nBad = res.filter((x) => !x.ok).length;
+    // Erreurs répétées : suggestion proactive de Chuti (au plus une par session, refusable).
+    if (nBad >= 3) suggestChuti(`${nBad} lignes en erreur : je peux vous aider à corriger le fichier.`, "Comment corriger les erreurs de mon import Excel ?");
   }
   async function commit(mode: "all_or_nothing" | "valid_only") {
     setBusy(true); setError(null);
@@ -38,7 +43,7 @@ export function ImportWizard({ fields }: { fields: { key: string; label: string;
   const bad = results?.filter((r) => !r.ok) ?? [];
   return (
     <div className="flex flex-col gap-4">
-      {error && <Alert tone="red">{error}</Alert>}
+      {error && <Alert tone="red">{error} <AskChuti question={`Mon import Excel échoue : ${error.slice(0, 200)}`} topic="Erreur d'import" step="import-erreur" compact className="ml-1 align-middle" /></Alert>}
       {done && <Alert tone="green">{done.imported - (done.drafts ?? 0)} lot(s) importé(s) et publié(s). {(done.drafts ?? 0) > 0 && `${done.drafts} lot(s) enregistré(s) en brouillon à compléter (photo, champ obligatoire de la fiche ou déclaration de non-dangerosité manquants). `}{done.errors.length > 0 && `${done.errors.length} ligne(s) ignorée(s).`} <Link className="underline" href="/app/vendre/lots">Voir mes lots →</Link></Alert>}
       <Card>
         <label className="flex cursor-pointer flex-col items-center gap-2 rounded-xl border-2 border-dashed border-border p-8 text-center hover:border-orange"

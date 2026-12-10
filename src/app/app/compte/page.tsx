@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { canonicalUrl, qrSvg as makeQr } from "@/server/qr";
 import { cookies } from "next/headers";
 import clsx from "clsx";
@@ -7,6 +8,8 @@ import { requireOrg } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { isStripeEnabled } from "@/server/stripe";
 import { Alert, Badge, Button, ButtonLink, Card, Field, Flash, Input, PageHeader } from "@/components/ui";
+import { setAgentTipsAction } from "@/app/actions/agent-user";
+import { ChutiAvatar } from "@/components/chuti/chuti-avatar";
 import { connectStripeAction, deleteAccountAction, inviteMemberAction, updateOrgAction } from "@/app/actions/misc";
 
 export const metadata = { title: "Compte et organisation" };
@@ -19,6 +22,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const members = await db.query<{ email: string; full_name: string | null; role: string }>("select u.email, u.full_name, m.role from memberships m join users u on u.id = m.user_id where m.organization_id = $1", [org.id]);
   const themeCookie = (await cookies()).get("lbc_theme")?.value;
   const theme = themeCookie === "dark" || themeCookie === "system" ? themeCookie : "light";
+  const tips = await db.one<{ agent_tips: boolean }>("select agent_tips from users where id = $1", [ctx.user.id]);
   const qrSvg = await makeQr(canonicalUrl("/app/vendre/declarer"), 180);
   return (
     <div className="grid gap-6 lg:grid-cols-2">
@@ -48,6 +52,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <h2 className="mb-3 flex items-center gap-2 font-display font-semibold"><Palette aria-hidden className="h-5 w-5 text-accent" /> Apparence</h2>
           <ThemePicker current={theme} />
           <p className="mt-2 text-xs text-text-3">« Système » suit le réglage clair / sombre de votre appareil. Le contraste renforcé est respecté automatiquement.</p>
+        </Card>
+        <Card>
+          <h2 className="mb-3 flex items-center gap-2 font-display font-semibold"><ChutiAvatar size={22} decorative /> Chuti, l&apos;assistant IA</h2>
+          <form action={setAgentTipsAction} className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="agent_tips" defaultChecked={tips?.agent_tips ?? true} className="h-4 w-4 accent-[var(--accent)]" /> Recevoir les conseils proactifs de Chuti</label>
+            <Button variant="secondary">Enregistrer</Button>
+          </form>
+          <p className="mt-2 text-xs text-text-3">Le bouton de Chuti reste disponible. <Link href="/aide/chuti" className="underline">Vos données et Chuti</Link> (historique, suppression).</p>
         </Card>
         {org.can_sell && (
           <Card>

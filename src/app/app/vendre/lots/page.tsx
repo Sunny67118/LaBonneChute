@@ -50,7 +50,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </p>
       )}
       {lots.length === 0 ? (
-        <EmptyState title="Aucun lot pour l'instant" action={<ButtonLink href="/app/vendre/declarer">Déclarer ma première chute</ButtonLink>}>
+        <EmptyState chuti="Comment déclarer mon premier lot ?" title="Aucun lot pour l'instant" action={<ButtonLink href="/app/vendre/declarer">Déclarer ma première chute</ButtonLink>}>
           Prenez votre benne en photo : on s&apos;occupe de la description et du prix.
         </EmptyState>
       ) : (

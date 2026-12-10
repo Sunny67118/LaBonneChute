@@ -23,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         subtitle="Vos chutes qui reviennent régulièrement (même matière, même nuance, même épaisseur) sont regroupées en sources régulières. Les acheteurs peuvent les suivre et planifier leurs achats."
       />
       <Flash sp={sp} />
-      {flows.length === 0 && <EmptyState title="Aucune source régulière pour l'instant">Elle se crée automatiquement dès votre première publication : publiez un lot, nous regroupons ensuite les lots semblables.</EmptyState>}
+      {flows.length === 0 && <EmptyState chuti="Qu'est-ce qu'une source régulière ?" title="Aucune source régulière pour l'instant">Elle se crée automatiquement dès votre première publication : publiez un lot, nous regroupons ensuite les lots semblables.</EmptyState>}
       <div className="grid gap-3 md:grid-cols-2">
         {flows.map((f) => {
           const fc = f.forecast;

@@ -19,4 +19,4 @@ Le producteur doit tenir un registre chronologique des déchets, à conserver au
 Une chute propre réutilisable peut, sous conditions, être un sous-produit. Ce point doit être confirmé par un juriste. Chaque lot a un champ « qualification juridique », à confirmer par défaut. Ce n'est pas un avis juridique.
 
 ## Certificat d'impact
-Le certificat d'impact estime les tonnes réutilisées et, en version complète, le CO2 évité, avec une méthode prudente publiée. Ce n'est pas un crédit carbone.
+Le certificat d'impact estime les tonnes réutilisées et, en version complète, le CO2 évité, avec une méthode prudente publiée. C'est une estimation informative, sans valeur de compensation ni d'échange.

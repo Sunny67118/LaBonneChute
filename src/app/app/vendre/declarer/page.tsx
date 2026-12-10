@@ -54,7 +54,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader eyebrow="Vendre" title="Déclarer des chutes" subtitle="Choisissez comment ajouter vos lots. Vous validez toujours ce qui est proposé." />
-      <nav aria-label="Mode d'ajout" className="mb-5 grid grid-cols-3 gap-1 rounded-2xl border border-line bg-bg-1 p-1">
+      <nav aria-label="Mode d'ajout" data-agent-anchor="declarer-modes" data-agent-step={`declarer-${mode}`} className="mb-5 grid grid-cols-3 gap-1 rounded-2xl border border-line bg-bg-1 p-1">
         {MODES.map((m) => {
           const Icon = m.icon;
           const locked = !allowed[m.key];
@@ -120,7 +120,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       ) : (
         <>
           {ctx.org.lat == null && <div className="mb-4"><Alert>Adresse non géolocalisée : complétez-la dans les paramètres pour pouvoir publier.</Alert></div>}
-          <DeclareFlow action={declareLotAction} defaultAddress={ctx.org.address ?? ""} refs={await loadSpecRefs()} {...await loadDeclareContext(ctx.org.id)} />
+          <div data-agent-anchor="declarer-photo"><DeclareFlow action={declareLotAction} defaultAddress={ctx.org.address ?? ""} refs={await loadSpecRefs()} {...await loadDeclareContext(ctx.org.id)} /></div>
         </>
       )}
       </div>

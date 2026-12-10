@@ -9,6 +9,7 @@ import { Badge, Button, Card, Flash, Input, PageHeader, Select } from "@/compone
 import { NeedForm } from "@/components/supply/need-form";
 import { CoverageChart, SharesDonut } from "@/components/supply/charts";
 import { Verdict, verdictLevel, verdictSentence } from "@/components/supply/verdict";
+import { AskChuti } from "@/components/chuti/ask-chuti";
 import { NextActions, nextActions } from "@/components/supply/next-actions";
 import { ViewToggle } from "@/components/supply/view-toggle";
 import { MoreActions } from "@/components/supply/more-actions";
@@ -108,8 +109,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
 
       {/* 2. Verdict + que faire maintenant */}
       <Card className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3" data-agent-anchor="appro-verdict">
           <Verdict level={level} sentence={sentence} demo={c.demo} />
+          <AskChuti question="Expliquez-moi ce résultat" topic="Verdict d'approvisionnement" step="verdict" label="Expliquez-moi ce résultat" className="self-start" />
           {scenario && (
             <p className="rounded-xl border border-info/40 bg-info/10 px-3 py-2 text-sm">
               <strong>Scénario simulé</strong> (non enregistré) : {pct(scenario.probability)} contre {pct(c.probability)} aujourd&apos;hui. <Link href="?" className="underline">Revenir à la situation actuelle</Link>

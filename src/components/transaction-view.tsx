@@ -9,6 +9,7 @@ import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, Textarea,
 import { DocStack, EscrowLock, SuccessRing, type EscrowState } from "./tx-motion";
 import { txSteps } from "@/lib/tx-steps";
 import { TxStatusBadge } from "./status-badges";
+import { AskChuti } from "./chuti/ask-chuti";
 import { MessageThread } from "./message-thread";
 import { dateFr, eur, num, weight } from "@/lib/format";
 import { confirmReceptionAction, markDeliveredAction, openDisputeAction, rateAction } from "@/app/actions/transactions";
@@ -56,7 +57,7 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
         <PageHeader
           eyebrow={role === "buyer" ? "Achat" : "Vente"}
           title={tx.title}
-          subtitle={<span className="inline-flex flex-wrap items-center gap-2">Transaction <span className="tabular">{tx.reference}</span> <TxStatusBadge status={tx.status} /> {tx.payment_mode === "simule" && <Badge tone="warning">paiement simulé</Badge>}</span>}
+          subtitle={<span className="inline-flex flex-wrap items-center gap-2">Transaction <span className="tabular">{tx.reference}</span> <TxStatusBadge status={tx.status} /> <AskChuti question={`Que signifie le statut de ma transaction ${tx.reference} et quelle est la prochaine étape ?`} topic="Statut de transaction" step={`transaction-${tx.status}`} compact /> {tx.payment_mode === "simule" && <Badge tone="warning">paiement simulé</Badge>}</span>}
         />
         <Card className="flex flex-col gap-5">
           {tx.status === "libere" ? (

@@ -8,6 +8,8 @@ import clsx from "clsx";
 import type { ComponentProps, ReactNode } from "react";
 import { Check, CircleAlert, Info, TriangleAlert } from "lucide-react";
 import { Sparkline } from "./charts";
+import { Chuti } from "./chuti/chuti";
+import { AskChuti } from "./chuti/ask-chuti";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "green" | "sell" | "buy";
 const variants: Record<Variant, string> = {
@@ -129,20 +131,22 @@ export function IconBadge({ children, tone = "accent", className }: { children: 
 }
 
 /** État vide illustré (plan technique + pièce stylisée). */
-export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+/** `chuti` : question proposée à Chuti (le personnage remplace l'illustration et un bouton ouvre l'assistant). */
+export function EmptyState({ title, children, action, chuti }: { title: string; children?: ReactNode; action?: ReactNode; chuti?: string }) {
   return (
     <Card className="blueprint flex flex-col items-center gap-3 py-12 text-center">
-      <svg aria-hidden viewBox="0 0 120 72" className="h-20 w-32 text-text-3">
+      {chuti ? <Chuti size={96} decorative /> : <svg aria-hidden viewBox="0 0 120 72" className="h-20 w-32 text-text-3">
         <g fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
           <path className="draw" style={{ ["--len" as string]: 300 }} d="M14 56h92M20 56l8-26h64l8 26M34 30v-8h52v8" />
           <path className="draw" style={{ ["--len" as string]: 120 }} d="M44 22l6-10h20l6 10" stroke="var(--accent)" />
           <path d="M10 64h100" strokeDasharray="2 4" />
           <path d="M14 61v6M106 61v6" />
         </g>
-      </svg>
+      </svg>}
       <p className="font-display text-lg font-semibold">{title}</p>
       {children && <div className="max-w-md text-sm text-text-2">{children}</div>}
       {action}
+      {chuti && <AskChuti question={chuti} />}
     </Card>
   );
 }

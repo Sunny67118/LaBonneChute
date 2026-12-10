@@ -7,6 +7,7 @@
 import { useMemo, useState } from "react";
 import clsx from "clsx";
 import { AlertTriangle, BookOpen, ChevronDown, Plus, Trash2 } from "lucide-react";
+import { AskChuti } from "../chuti/ask-chuti";
 import {
   LEVEL_LABELS,
   PROVENANCES,
@@ -256,6 +257,7 @@ function FieldInput({
           {required ? <span className="text-accent"> *</span> : null}
         </label>
         <span className="text-[11px] text-text-3">{required ? "Obligatoire" : LEVEL_LABELS[def.level]}</span>
+        <AskChuti question={`À quoi sert le champ « ${def.label_fr} » de la fiche matière et comment le remplir ?`} topic={`Champ : ${def.label_fr}`} step={`champ-${def.key}`} label="Aide de Chuti" compact />
         {def.sensitive && isFilled(value) && (
           <span className="ml-auto flex items-center gap-1">
             {provenance && <ProvenanceBadge p={provenance} compact />}

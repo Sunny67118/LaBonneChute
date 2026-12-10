@@ -18,6 +18,7 @@ import { APPRO_VIEW_COOKIE, parseApproView } from "@/lib/appro-view";
 import { saveNeedAction } from "@/app/actions/flows";
 import { canForecast } from "@/server/forecast-access";
 import { ForecastLocked } from "@/components/supply/forecast-locked";
+import { AskChuti } from "@/components/chuti/ask-chuti";
 
 export const metadata = { title: "Mon approvisionnement" };
 
@@ -34,6 +35,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         <PageHeader eyebrow="Acheter" title="Mon approvisionnement" subtitle="Sachez à l'avance si les chutes de vos voisins couvriront votre besoin." />
         <Flash sp={sp} />
         <ForecastLocked canChange={ctx.role === "owner"} />
+        <AskChuti question="Qu'est-ce que je gagne avec Connecté ?" topic="Prévisions verrouillées" step="forecast-locked" label="Qu'est-ce que je gagne avec Connecté ?" className="self-start" />
         {needs.length > 0 && <p className="text-sm text-text-2">Vos besoins enregistrés sont conservés ({needs.map((n) => n.name).join(", ")}) : ils réapparaissent dès que vous repassez à Connecté.</p>}
       </div>
     );
