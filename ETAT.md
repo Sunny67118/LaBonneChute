@@ -2,7 +2,7 @@
 
 > **Rappel sécurité :** le dépôt GitHub `Sunny67118/LaBonneChute` est **PUBLIC** (vérifié le 9 décembre 2026). La consigne demande un dépôt **privé**. Le propriétaire doit changer la visibilité et activer Secret scanning et Push protection (voir `SECURITY.md`). L'audit de l'historique est dans `docs/AUDIT-SECRETS.md` : aucun secret trouvé.
 
-## Complément n° 5 (branche `feat/ml-premium-visuels`) — terminé, à fusionner dans `main`
+## Complément n° 5 (branche `feat/ml-premium-visuels`) — terminé, fusionné dans `main` et déployé le 10 décembre 2026
 Consigne : « prompt5 - ML reserve Connecte, donnees demo et visuels publics.md ». Ordre : audit → N1 → O → N2/N3 → P1–P7 → documentation.
 - [x] **N1** : prévisions réservées à Connecté, vérifiées côté serveur partout (403 `forecast_not_in_plan`), rétrogradation en fin de période avec données conservées, ligne « Prévisions d'approvisionnement et suivi des sources (IA) » sur `/tarifs`.
 - [x] **N2** : aperçu verrouillé flouté (données de démo) et montée de formule en contexte.
@@ -10,7 +10,7 @@ Consigne : « prompt5 - ML reserve Connecte, donnees demo et visuels publics.md 
 - [x] **N3** : vocabulaire simplifié, glossaire (migration `0017`), verdict, « Que faire maintenant ? », vue Simple/Détaillé, assistant en 3 questions, visite guidée, états vides, « Annuler » ; `docs/RECETTE-UX.md`.
 - [x] **P1–P7** : illustrations SVG, accueil animé et 3 piliers, `/comment-ca-marche`, `/connecteur-erp` (migration `0018`, admin `/admin/connecteurs`), tutoriels illustrés, réemploi dans Déclarer, accessibilité (axe), tests visuels.
 - Vérifications : `npm run check` (199 tests) ; e2e `visuels`, `ux`, `radar`, `pages` passés en local.
-- À faire : fusionner dans `main`, déployer (`npx vercel deploy --prod`), puis lancer « Ajouter le jeu de démo étendu » depuis `/admin/radar` en production ; faire trancher les deux points « À VALIDER » (Connecté ouvert à tous, frais de mise en service à l'activation).
+- À faire : lancer « Ajouter le jeu de démo étendu » depuis `/admin/radar` en production ; faire trancher les deux points « À VALIDER » (Connecté ouvert à tous, frais de mise en service à l'activation).
 
 ## Complément n° 4 (branche `feat/fiche-matiere-et-flux`) — terminé, fusionné dans `main` et déployé
 Consigne : « Prompt4 - fiche matiere et suivi des flux ML.md ». Ordre : audit → K → M → L → documentation.
