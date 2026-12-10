@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { isDemoMode } from "@/lib/demo";
 import { redirect } from "next/navigation";
-import { ArrowRight, Building2, Factory, GraduationCap, Hammer, Landmark, Search, Store, Truck, Warehouse, Wrench } from "lucide-react";
+import { ArrowRight, Sparkles, Building2, Factory, GraduationCap, Hammer, Landmark, Search, Store, Truck, Warehouse, Wrench } from "lucide-react";
 import { getCtx } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { getPlans } from "@/server/settings";
@@ -10,12 +10,16 @@ import { HeroLoop, PillarForecast, PillarLocal, PillarPhoto } from "@/components
 import { CountUp } from "@/components/count-up";
 import { SavingsSimulator } from "@/components/savings-simulator";
 import { Story } from "@/components/landing/story";
+import { AiShowcase } from "@/components/landing/ai-showcase";
 import { OpenOnPhone } from "@/components/landing/open-on-phone";
 import { InstallHint } from "@/components/install-hint";
 import { compareWithRecycler } from "@/lib/pricing";
 import { eur } from "@/lib/format";
 
-export const metadata = { title: "La Bonne Chute — vos chutes valent plus" };
+export const metadata = {
+  title: "La Bonne Chute — vos chutes valent plus",
+  description: "Bourse locale des chutes industrielles en Alsace. L'IA lit vos photos et prévoit les arrivages de matière de vos voisins, 12 semaines à l'avance.",
+};
 
 const HEADLINE = ["Vos", "chutes", "valent", "plus."];
 
@@ -64,7 +68,7 @@ export default async function Home() {
         </div>
         <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-6 py-20 lg:grid-cols-[1.1fr_1fr] lg:py-28">
           <div>
-            <p className="rise text-xs font-semibold uppercase tracking-[0.22em] text-accent-sell">Bourse locale des chutes industrielles — Alsace</p>
+            <p className="rise text-xs font-semibold uppercase tracking-[0.22em] text-accent-sell">Bourse locale des chutes industrielles · avec IA — Alsace</p>
             <h1 className="mt-4 font-display text-5xl font-bold leading-[1.02] sm:text-7xl">
               {HEADLINE.map((w, k) => (
                 <span key={w} className="word mr-[0.22em]" style={{ animationDelay: `${120 + k * 90}ms` }}>{w}</span>
@@ -73,6 +77,15 @@ export default async function Home() {
             <p className="rise mt-6 max-w-xl text-lg text-text-2" style={{ animationDelay: "500ms" }}>
               Vendez vos chutes propres à un industriel voisin, plus cher qu&apos;au ferrailleur, <strong className="text-text-1">sans paperasse</strong>. Une photo : prix, paiement sécurisé, documents et preuve d&apos;impact suivent.
             </p>
+            <ul className="rise mt-5 flex flex-wrap gap-2" style={{ animationDelay: "560ms" }} aria-label="Ce que fait l'IA">
+              {["L'IA lit vos photos", "Arrivages prévus 12 semaines à l'avance", "Recherche qui comprend le sens"].map((x) => (
+                <li key={x}>
+                  <a href="#ia" className="inline-flex items-center gap-1.5 rounded-full border border-info/40 bg-info/10 px-3 py-1 text-xs font-semibold text-info hover:border-info">
+                    <Sparkles aria-hidden className="h-3.5 w-3.5" />{x}
+                  </a>
+                </li>
+              ))}
+            </ul>
             <div className="mt-8 grid gap-3 sm:grid-cols-2">
               <Link href="/inscription?mode=vendre" className="lift rise group flex flex-col gap-2 rounded-2xl border border-accent-sell/40 bg-accent-sell/10 p-5 hover:border-accent-sell" style={{ animationDelay: "620ms" }}>
                 <Store aria-hidden className="h-6 w-6 text-accent-sell" />
@@ -124,6 +137,9 @@ export default async function Home() {
         {demo && <p className="mx-auto max-w-7xl px-6 pb-4 text-xs text-text-3">Chiffres de la plateforme de démonstration (entreprises fictives).</p>}
       </section>
 
+      {/* ——— IA ——— */}
+      <AiShowcase />
+
       {/* ——— 3 piliers ——— */}
       <section aria-labelledby="piliers" className="mx-auto max-w-7xl px-6 py-20">
         <h2 id="piliers" className="font-display text-3xl font-bold">Trois piliers</h2>
@@ -131,7 +147,7 @@ export default async function Home() {
           {[
             { Art: PillarPhoto, t: "Publier en une photo", b: "La photo suffit pour proposer la fiche, le prix et les documents. Vous vérifiez, vous publiez.", href: "/aide/tutoriels#photo" },
             { Art: PillarLocal, t: "Acheter à côté", b: "Des chutes propres à moins de 50 km, moins chères que le neuf, enlevées directement à l'atelier.", href: "/catalogue" },
-            { Art: PillarForecast, t: "Anticiper (formule Connecté)", b: "Pour les sources régulières : savoir à l'avance si les chutes de vos voisins couvriront votre besoin.", href: "/comment-ca-marche#previsions" },
+            { Art: PillarForecast, t: "Anticiper grâce à l'IA", b: "L'IA prévoit les arrivages de vos voisins sur 12 semaines et vous dit si votre besoin sera couvert (formule Connecté).", href: "/comment-ca-marche#previsions" },
           ].map(({ Art, t, b, href }) => (
             <Link key={t} href={href} className="lift group flex flex-col gap-3 rounded-2xl border border-line bg-bg-2 p-4 hover:border-line-strong">
               <Art className="h-auto w-full" />
