@@ -8,7 +8,10 @@ Consigne : « Prompt4 - fiche matiere et suivi des flux ML.md ». Ordre : audit 
 - [x] **K8** : fiche lot (onglets, PDF versionné avec QR), filtres par spécifications, comparateur (4 lots), cahiers des charges acheteur et verdict, fiche figée à la commande, litige de conformité.
 - [x] **K (portes d'entrée)** : modèle Excel par famille, import des colonnes de fiche, API v1 + OpenAPI 1.1.0 par famille ; page admin « Référentiels matières » (édition, CSV, journal).
 - [x] **M** : remettre en vente (assistant, liste « à confirmer », photos et documents partagés par référence), duplication, sélection multiple, dépôt programmé non achetable avant la date, rappels hebdomadaires, export Excel des lots précédents, API `duplicate` / `republish` (migration `0015`).
-- [ ] **L** : flux récurrents, statistiques, couverture, modèle ML, `/ml`, docs ML.
+- [x] **L** : flux récurrents (migration `0016`) rattachés à la publication et corrigeables, score de régularité public, prévision niveau 0 (statistiques) et niveau 1 (GBM quantile en TypeScript, intervalles calibrés), couverture des besoins acheteur (probabilité, manque, dépendance, sensibilité, scénarios, recommandations), confidentialité (vue acheteur agrégée, 3 niveaux de visibilité), alertes dédoublonnées, tâche quotidienne et réentraînement tous les 28 jours, registre de modèles et retour arrière (`/admin/radar`), 15 flux de démonstration, API `GET /api/v1/flows` (OpenAPI 1.2.0), `/ml`, `docs/MODEL-CARD.md`, `docs/ML-EVAL.md`.
+  - Écrans : `/app/acheter/approvisionnement` (+ `/[id]`), `/app/acheter/sources/[flowId]`, `/app/vendre/flux` (+ `/[id]`), encart « Flux » sur la page d'un lot, `/admin/radar`, `/aide/radar`.
+  - Critère non atteint (documenté dans LIMITES.md § 10) : couverture P10–P90 du niveau 0 à 8–12 semaines (67–68 %, cible 70–90 %) ; le ML calibré est à 79–81 %.
+  - Comptes de démo : `acheteur@demo` (2 besoins, couverture), `vendeur@demo` (3 flux de démo), `admin@demo` (radar).
 
 ## Complément n° 2 (branche `feat/ameliorations-2`) — terminé, à fusionner dans `main`
 Ordre suivi (§ J) : I1 → C0 → I2/I3 → C → D → F+A → H → G → E → B. Un commit par chantier, poussé.
@@ -78,6 +81,7 @@ npx playwright install chromium && npm run test:e2e
 - Stripe n'a pas été testé avec de vraies clés de test ; le paiement simulé suit les mêmes étapes.
 
 ## Prochaine action exacte
+- Branche `feat/fiche-matiere-et-flux` terminée (K, M, L) : relire, fusionner dans `main`, redéployer. Au premier démarrage en production, les migrations 0014 à 0016 et les données de démonstration (fiches, flux) s'appliquent seules ; mettre à jour le texte des CGU depuis `/admin/textes` (clause 10, flux et prévisions).
 0. Fusionner `feat/ameliorations-2` dans `main`, redéployer (`npx vercel deploy --prod`) et faire les 4 actions du propriétaire ci-dessus.
 1. Créer un compte Stripe en mode test et dérouler le § 4 du README (webhooks), puis rejouer le parcours A avec un vrai Checkout.
 2. Faire valider les points de LIMITES.md § 1 (juriste, expert-comptable, facteurs ADEME).

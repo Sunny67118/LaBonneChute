@@ -53,6 +53,8 @@ Chaque service externe est facultatif ; l'état réel est affiché sur `/statut`
 | `npm run test:e2e` | Parcours de bout en bout (Playwright, Chromium mobile ; `npx playwright install chromium` la première fois) |
 | `npm run db:migrate` / `db:seed` / `db:reset` | Base de données (`db:reset` : PGlite uniquement, serveur arrêté) |
 | `npm run cron` | Tâches planifiées (libération auto, expirations, relances, résumés) |
+| `npm run ml:eval` | Évaluation du modèle de prévision des flux (données synthétiques) → `docs/ML-EVAL.md` |
+| `npm run ml:generate` / `ml:train` | Séries synthétiques et modèle local (voir `ml/README.md`) |
 | `npm run build && npm start` | Production locale |
 
 ## Architecture
@@ -63,6 +65,8 @@ Chaque service externe est facultatif ; l'état réel est affiché sur `/statut`
 - `src/app/` : pages, actions serveur (`src/app/actions`) et routes API (`src/app/api`).
 - `supabase/migrations/` : schéma SQL, **seule source de vérité**, rejoué tel quel sur PGlite et sur Supabase.
 - Tous les montants sont en **centimes**. Prix, commissions, rayon et seuils sont des données (`/admin/referentiels`), jamais du code.
+
+Radar d'approvisionnement (flux récurrents) : `src/lib/forecast/` (logique pure : statistiques, ML, couverture, confidentialité), `src/server/flows.ts`, `supply.ts`, `flow-jobs.ts` ; écrans `/app/acheter/approvisionnement`, `/app/vendre/flux`, `/admin/radar`.
 
 API publique : documentation OpenAPI sur `/api/docs` (JSON : `/api/openapi.json`), exemples dans [docs/api-examples.http](docs/api-examples.http).
 
@@ -113,4 +117,5 @@ API publique : documentation OpenAPI sur `/api/docs` (JSON : `/api/openapi.json`
 - [ROADMAP.md](ROADMAP.md) : phases suivantes.
 - [ETAT.md](ETAT.md) : état d'avancement pour reprendre le travail.
 - [docs/DEMO.md](docs/DEMO.md) : guide de démo de 3 minutes.
+- [docs/MODEL-CARD.md](docs/MODEL-CARD.md), [docs/ML-EVAL.md](docs/ML-EVAL.md), [ml/README.md](ml/README.md) : radar d'approvisionnement (flux récurrents, prévisions, modèle ML).
 - [SECURITY.md](SECURITY.md), [docs/AUDIT-SECRETS.md](docs/AUDIT-SECRETS.md), [docs/MODELE-DE-MENACES.md](docs/MODELE-DE-MENACES.md) : sécurité.

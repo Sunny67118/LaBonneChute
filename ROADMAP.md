@@ -16,6 +16,10 @@
 - PostGIS et index spatiaux dès que le nombre de lots dépasse quelques dizaines de milliers.
 - Audit d'accessibilité RGAA ; tests e2e des parcours B à E.
 
+- Radar d'approvisionnement : mesurer la qualité des prévisions sur les flux réels des pilotes (au moins 6 mois), recalibrer les valeurs a priori par famille et la part captable.
+
+> **Hors périmètre de cette version : les contrats-cadres** (réservation de volume, engagement de livraison ou d'achat, pénalités). Les prévisions restent informatives. À étudier avec un juriste si les pilotes le demandent, en s'appuyant sur le radar d'approvisionnement.
+
 ## Phase 2 — Expansion régionale (années 2–5)
 - Ouverture d'une région par an, puis deux par an (`/admin/regions` : une région = une entrée).
 - Rayons et grilles de prix par région.

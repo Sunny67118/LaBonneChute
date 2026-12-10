@@ -19,3 +19,13 @@
 | 2:50 | `/admin` (`admin@demo`) | KPI et carte de densité. | « Le back-office pilote le matching, les prix, les litiges et l'ouverture de nouvelles régions. » |
 
 **Si quelque chose bloque** : les e-mails (liens magiques, alertes) sont lisibles dans `/admin/emails`. L'état de chaque service est sur `/statut`.
+
+## Variante (+1 min) : le radar d'approvisionnement
+
+| Écran | Ce que vous faites | Ce que vous dites |
+|---|---|---|
+| `acheteur@demo` → **Approvisionnement** | Ouvrir « Acier de construction pour l'atelier ». | « L'atelier consomme environ 6 t d'acier toutes les 4 semaines. Ses sources récurrentes sont suivies ; la jauge donne la probabilité de couvrir ce besoin sur 12 semaines. Bandeau jaune : données de démonstration. » |
+| Graphique + Recommandations | Montrer la fourchette « 8 cas sur 10 », la dépendance et « Si une source s'arrête ». | « On ne promet pas un chiffre exact : on donne une fourchette et ce qu'il faut commander en neuf, et quand. » |
+| Et si… ? | « Une source s'arrête » = Chutes S235, puis **Simuler**. | « Si mon principal fournisseur s'arrête, je le vois tout de suite. » |
+| Fiche source | Cliquer une source. | « L'acheteur voit une catégorie et une fourchette arrondie, jamais les volumes exacts de l'usine. » |
+| `vendeur@demo` → **Mes flux** | Ouvrir « Chutes S235 8–12 mm ». | « Le vendeur voit son score de régularité détaillé, ce que voient les acheteurs, et choisit sa visibilité. » |

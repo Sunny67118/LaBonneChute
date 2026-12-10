@@ -30,7 +30,10 @@ Les volumes de chutes révèlent des informations sur la production. La Bonne Ch
 Analyse des photos : pour pré-remplir l'annonce, les photos du lot (redimensionnées, sans métadonnées ni position GPS) et la précision éventuellement saisie sont envoyées à un prestataire d'analyse par intelligence artificielle — Google (API Gemini) par défaut, Anthropic (Claude) en secours. Aucune autre donnée n'est transmise (ni SIRET, ni nom, ni adresse, ni e-mail). La proposition est indicative : vous vérifiez chaque champ et la pesée réelle fait foi. Vous pouvez toujours remplir l'annonce à la main. Avec votre accord, les prédictions et vos corrections sont conservées pour mesurer et améliorer la précision.
 
 9. Qualification juridique
-La qualification « déchet » ou « sous-produit » d'une chute relève de la responsabilité du producteur et doit être confirmée par un juriste. Le bordereau de suivi Trackdéchets est facultatif pour les déchets non dangereux ; la tenue du registre chronologique est, elle, obligatoire pour le producteur.`,
+La qualification « déchet » ou « sous-produit » d'une chute relève de la responsabilité du producteur et doit être confirmée par un juriste. Le bordereau de suivi Trackdéchets est facultatif pour les déchets non dangereux ; la tenue du registre chronologique est, elle, obligatoire pour le producteur.
+
+10. Flux récurrents et prévisions d'approvisionnement
+Les lots d'un même vendeur portant sur une matière comparable sont regroupés en « flux », que le vendeur peut corriger. La Bonne Chute calcule un score de régularité (formule publiée sur la page d'aide) et des prévisions de dépôts à partir des seuls dépôts faits sur la plateforme. Ces prévisions sont informatives : elles n'engagent ni le vendeur à déposer, ni l'acheteur à acheter, et ne constituent ni une réservation ni un contrat-cadre. Les acheteurs ne voient jamais l'historique détaillé ni les volumes exacts d'un vendeur ; le vendeur choisit le niveau de visibilité de chacun de ses flux.`,
   },
   {
     slug: "confidentialite",

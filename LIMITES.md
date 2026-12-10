@@ -86,3 +86,14 @@ Elles sont visibles dans l'application et signalées comme telles.
 - La route API `republish` publie en un appel : c'est l'ERP qui atteste la quantité, les documents et la non-dangerosité, sous la responsabilité du vendeur.
 - Pas d'animation de duplication ni de saisie rapide en tableau pour la sélection multiple : chaque brouillon se confirme sur sa page (filtre « à confirmer » dans Mes lots).
 - Les rappels partent au passage du cron quotidien (pas à une heure précise).
+
+## 10. Flux récurrents et prévisions (chantier L)
+- **Aucune donnée réelle** : le modèle, les seuils et les valeurs a priori par famille sont réglés et évalués sur des séries **synthétiques** (« Données de démonstration »). Les métriques de `docs/ML-EVAL.md` ne sont pas une performance réelle ; il faudra plusieurs mois de flux réels pour la mesurer.
+- **Critères d'acceptation** (calculés dans `docs/ML-EVAL.md`) : (1) battre la référence naïve sur les flux réguliers : atteint ; (2) couverture P10–P90 entre 70 et 90 % : **atteint pour le ML (79–81 %), non atteint pour le niveau 0 aux horizons longs** (67–68 % à 8 et 12 semaines, biais à la hausse d'environ +15 % sur les flux en déclin) ; (3) « Données insuffisantes » pour un flux ponctuel : atteint ; (4) reproductibilité : atteinte.
+- La plateforme ne voit que les dépôts faits chez elle : un vendeur qui vend aussi ailleurs paraît moins régulier.
+- Couverture : les sources sont supposées indépendantes (une baisse générale de l'activité industrielle touche toutes les sources en même temps et n'est pas modélisée).
+- Part captable par défaut (50 %) et valeurs a priori par famille : **À VALIDER** avec les premiers pilotes.
+- Prévisions **non contractuelles** : ni réservation, ni engagement de volume, ni contrat-cadre (hors périmètre, voir ROADMAP.md).
+- Les recommandations (« prévoyez environ 3 t de matière neuve d'ici le … ») sont des ordres de grandeur arrondis, pas des quantités à commander telles quelles.
+- **Responsabilité du vendeur sur la fiche** : le regroupement en flux s'appuie sur la fiche déclarée ; une fiche erronée fausse le flux et ses prévisions.
+- Les clauses CGU ajoutées ne s'appliquent qu'aux bases neuves (les textes déjà en base ne sont pas écrasés) : à mettre à jour depuis `/admin/textes` en production.
