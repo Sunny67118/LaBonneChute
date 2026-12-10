@@ -15,6 +15,10 @@ describe("garde-fous : masquage", () => {
     expect(r.text).not.toMatch(/4111|FR76|Secret123|a@b\.fr|06 12|123 456 789/);
     expect(r.masked).toEqual(expect.arrayContaining(["carte", "iban", "mot_de_passe", "email", "telephone", "siret"]));
   });
+  it("masque une carte mal recopiée (format 4 × 4 ou mot « carte ») sans coller le texte suivant", () => {
+    expect(maskSensitive("Ma carte 4970 1012 3456 7890 est refusée").text).toBe("Ma carte [carte masquée] est refusée");
+    expect(maskSensitive("Lot de 1234567890123 kg").masked).toEqual([]);
+  });
   it("ne masque pas un poids ou un prix ordinaire", () => {
     expect(maskSensitive("2 000 kg à 450 € la tonne").masked).toEqual([]);
   });

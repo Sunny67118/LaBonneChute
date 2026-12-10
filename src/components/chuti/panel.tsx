@@ -6,6 +6,7 @@ import { Check, CircleHelp, Copy, History, LifeBuoy, Mic, Minus, Send, Square, S
 import { Chuti, type ChutiState } from "./chuti";
 import type { ChutiAsk, ChutiPublicConfig } from "./types";
 import type { AgentEvent, Card, PageContext, UiEffect } from "@/server/agent/types";
+import { MASK_WARNING, maskSensitive } from "@/lib/agent/guard";
 
 /**
  * Panneau de conversation de Chuti (§ Q2, § Q8) — chargé à la demande.
@@ -137,10 +138,13 @@ export default function ChutiPanel({
 
   const send = useCallback(
     async (text: string, extra?: { topic?: string; step?: string }) => {
-      const q = text.trim();
-      if (!q || busy) return;
+      if (!text.trim() || busy) return;
+      // Masquage dès le navigateur : la donnée sensible n'est ni affichée, ni envoyée, ni conservée (le serveur masque aussi).
+      const { text: q, masked } = maskSensitive(text.trim());
+      const kinds = [...new Set(masked)];
+      const localNotice = kinds.length ? `Par sécurité, j'ai masqué ${kinds.map((k) => MASK_WARNING[k]).join(" et ")} avant l'envoi. Ne saisissez jamais ce type de données ici.` : undefined;
       const user: Msg = { id: uid(), role: "user", text: q, cards: [], effects: [], sources: [], topic: extra?.topic, done: true };
-      const bot: Msg = { id: uid(), role: "assistant", text: "", cards: [], effects: [], sources: [], done: false };
+      const bot: Msg = { id: uid(), role: "assistant", text: "", cards: [], effects: [], sources: [], done: false, notice: localNotice };
       const historyForAnon = config.loggedIn ? undefined : msgs.filter((m) => m.done !== false && m.text).slice(-8).map((m) => ({ role: m.role, text: m.text.slice(0, 1500) }));
       setMsgs((m) => [...m, user, bot]);
       setInput("");

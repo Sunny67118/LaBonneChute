@@ -53,6 +53,10 @@ jobs:
         run: npm run check
       - name: Tests de sécurité
         run: npm run test:security
+      - name: Chuti — fichiers générés à jour (base de connaissances, personnage)
+        run: npm run kb:build -- --check && npm run chuti:build -- --check
+      - name: Chuti — évaluation sur le jeu de référence (mode simplifié, sans clé)
+        run: npm run agent:eval -- --min=0.95
       - name: Build
         run: npm run build
         env:

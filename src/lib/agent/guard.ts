@@ -31,12 +31,16 @@ export function maskSensitive(input: string): { text: string; masked: MaskKind[]
     masked.add("iban");
     return "[IBAN masqué]";
   });
-  // Numéros de carte (13 à 19 chiffres, contrôle de Luhn)
-  t = t.replace(/\b(?:\d[ -]?){13,19}\b/g, (m) => {
+  // Numéros de carte (13 à 19 chiffres) : contrôle de Luhn, OU format « 4 × 4 chiffres », OU mot « carte / CB / Visa » juste avant
+  // (un numéro mal recopié reste une donnée bancaire).
+  t = t.replace(/\b(?:\d[ -]?){13,19}\b/g, (m, offset: number, all: string) => {
     const d = m.replace(/\D/g, "");
-    if (d.length < 13 || d.length > 19 || !luhn(d)) return m;
+    if (d.length < 13 || d.length > 19) return m;
+    const cardShape = /^\d{4}([ -]\d{4}){3}/.test(m.trim());
+    const cardWord = /\b(carte|cb|visa|mastercard|amex|card)\b[^\d]{0,25}$/i.test(all.slice(Math.max(0, offset - 40), offset));
+    if (!luhn(d) && !cardShape && !cardWord) return m;
     masked.add("carte");
-    return "[carte masquée]";
+    return `[carte masquée]${/[ -]$/.test(m) ? " " : ""}`;
   });
   // Mots de passe évidents : « mot de passe : xxx », « mdp=xxx », « password xxx »
   t = t.replace(/\b(mot de passe|mdp|password|pwd|passwd)\b(\s*(?:est|is|:|=)?\s*)(\S+)/gi, (_, k: string, sep: string) => {
