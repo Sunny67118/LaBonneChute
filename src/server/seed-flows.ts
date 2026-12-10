@@ -15,7 +15,7 @@ import { SYNTH_FLOWS } from "@/lib/forecast/synthetic";
 const FOR_DEMO_SELLER = ["s235-hebdo", "s275-rupture", "304l-mensuel"];
 
 const DEMO_NEEDS = [
-  { name: "Acier de construction pour l'atelier", material: "acier", qty: 4000, period: 4, reaction: 10, tolerance: 10, codes: ["s235-hebdo", "s355-saison", "dc01-declin", "s275-rupture"] },
+  { name: "Acier de construction pour l'atelier", material: "acier", qty: 6000, period: 4, reaction: 10, tolerance: 10, codes: ["s235-hebdo", "s355-saison", "dc01-declin", "s275-rupture"] },
   { name: "Bois massif pour le mobilier", material: "bois", qty: 1500, period: 4, reaction: 14, tolerance: 15, codes: ["chene-hebdo", "sapin-saison"] },
 ];
 

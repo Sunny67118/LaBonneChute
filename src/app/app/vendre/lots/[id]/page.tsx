@@ -23,6 +23,8 @@ import { RepublishChecklist } from "@/components/republish/checklist";
 import { priceReferences, refreshChecks, soldCount } from "@/server/republish";
 import type { RepublishChecks } from "@/lib/republish";
 import { CopyPlus } from "lucide-react";
+import { flowOfLot } from "@/server/flows";
+import { setLotFlowAction } from "@/app/actions/flows";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
@@ -60,12 +62,37 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const qa = ((lot as unknown as { spec_qa: { q: string; a: string }[] }).spec_qa ?? []);
   const sensitiveDefs = famDefs.filter((d) => d.sensitive || d.section === "composition" || d.section === "proprietes");
   const c = sugg.comparison;
+  // Flux récurrent (L1) : rattachement proposé à confirmer ou corriger.
+  const flow = await flowOfLot(id, db);
+  const flowChoices = flow
+    ? await db.query<{ id: string; label: string }>("select id, label from supply_flows where organization_id = $1 and material = $2 and status <> 'archive' and not demo order by label", [ctx.org.id, lot.material])
+    : [];
   return (
     <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
       <div className="flex flex-col gap-4">
         <PageHeader title={lot.title} subtitle={<>Réf. {lot.reference} — <LotStatusBadge status={lot.status} /></>} />
         <Flash sp={sp} />
         {!ctx.org.stripe_onboarded && <Alert>Pour être payé, finalisez votre compte de paiement (Stripe) dans <Link className="underline" href="/app/compte">Paramètres</Link>. Vous pouvez publier dès maintenant.</Alert>}
+        {flow && (
+          <Card className="flex flex-col gap-2 p-4">
+            <p className="text-sm">
+              Flux : <Link href={`/app/vendre/flux/${flow.flow_id}`} className="font-semibold underline">{flow.label}</Link> ({flow.n} lot{flow.n > 1 ? "s" : ""}){" "}
+              {flow.confirmed ? <Badge tone="green">confirmé</Badge> : <Badge tone="warning">proposé automatiquement</Badge>}
+            </p>
+            {!flow.confirmed && (
+              <form action={setLotFlowAction} className="flex flex-wrap items-end gap-2">
+                <input type="hidden" name="lot_id" value={lot.id} />
+                <label className="flex flex-col gap-1 text-sm">Ce lot fait partie du flux
+                  <Select name="flow" defaultValue={flow.flow_id}>
+                    {flowChoices.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+                    <option value="new">Un nouveau flux à part</option>
+                  </Select>
+                </label>
+                <Button variant="secondary">Confirmer</Button>
+              </form>
+            )}
+          </Card>
+        )}
         {republishing && priceRefs && <RepublishChecklist lot={lot} checks={republishing} copiedPhotos={copied?.n ?? 0} pendingDocs={pendingDocs?.n ?? 0} price={priceRefs} />}
         {(source || sold > 0) && (
           <p className="text-sm text-text-2">
