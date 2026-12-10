@@ -33,7 +33,10 @@ Analyse des photos : pour pré-remplir l'annonce, les photos du lot (redimension
 La qualification « déchet » ou « sous-produit » d'une chute relève de la responsabilité du producteur et doit être confirmée par un juriste. Le bordereau de suivi Trackdéchets est facultatif pour les déchets non dangereux ; la tenue du registre chronologique est, elle, obligatoire pour le producteur.
 
 10. Flux récurrents et prévisions d'approvisionnement
-Les lots d'un même vendeur portant sur une matière comparable sont regroupés en « flux », que le vendeur peut corriger. La Bonne Chute calcule un score de régularité (formule publiée sur la page d'aide) et des prévisions de dépôts à partir des seuls dépôts faits sur la plateforme. Ces prévisions sont informatives : elles n'engagent ni le vendeur à déposer, ni l'acheteur à acheter, et ne constituent ni une réservation ni un contrat-cadre. Les acheteurs ne voient jamais l'historique détaillé ni les volumes exacts d'un vendeur ; le vendeur choisit le niveau de visibilité de chacun de ses flux.`,
+Les lots d'un même vendeur portant sur une matière comparable sont regroupés en « flux », que le vendeur peut corriger. La Bonne Chute calcule un score de régularité (formule publiée sur la page d'aide) et des prévisions de dépôts à partir des seuls dépôts faits sur la plateforme. Ces prévisions sont informatives : elles n'engagent ni le vendeur à déposer, ni l'acheteur à acheter, et ne constituent ni une réservation ni un contrat-cadre. Les acheteurs ne voient jamais l'historique détaillé ni les volumes exacts d'un vendeur ; le vendeur choisit le niveau de visibilité de chacun de ses flux.
+
+9. Assistant IA (Chuti)
+Chuti est un assistant fondé sur l'intelligence artificielle, pas un humain. Ses réponses sont indicatives : seules les pages du site, les documents et les tarifs en vigueur font foi. Il agit avec les droits de l'utilisateur connecté, ne paie, ne publie, ne modifie un abonnement et ne supprime rien : il peut préparer un brouillon ou un réglage que l'utilisateur confirme lui-même. Il ne donne pas d'avis juridique, fiscal ou financier.`,
   },
   {
     slug: "confidentialite",
@@ -44,7 +47,9 @@ Finalités : fourniture du service de place de marché, paiement sécurisé, gé
 Bases légales : exécution du contrat, obligations légales (facturation, registre), intérêt légitime (sécurité), consentement (amélioration IA).
 Durées : compte actif + 3 ans ; documents comptables 10 ans ; registre des déchets au moins 3 ans.
 Destinataires : prestataires techniques (hébergement UE privilégié, paiement Stripe, e-mail) liés par contrat (DPA) ; analyse des photos de lots par Google (API Gemini), et Anthropic (Claude) en secours : seules les photos ré-encodées sans métadonnées et la précision saisie leur sont envoyées, jamais vos coordonnées. Ces prestataires peuvent traiter les données hors de l'Union européenne, dans le cadre de clauses contractuelles types.
-Vos droits : accès, rectification, effacement, portabilité, opposition. Export et suppression disponibles dans Paramètres → Mes données. Réclamation possible auprès de la CNIL.`,
+Vos droits : accès, rectification, effacement, portabilité, opposition. Export et suppression disponibles dans Paramètres → Mes données. Réclamation possible auprès de la CNIL.
+
+Assistant IA (Chuti) : vos questions, la page consultée (sans nom, e-mail, SIRET ni adresse) et des résultats réduits sont envoyés à un prestataire d'IA — Google (API Gemini) par défaut, Anthropic (Claude) si configuré — pour produire la réponse. Les numéros de carte, IBAN et mots de passe détectés sont masqués avant envoi. Les conversations des utilisateurs connectés sont conservées 90 jours par défaut puis supprimées ; elles peuvent être supprimées à tout moment depuis l'assistant et ne servent pas à entraîner un modèle. Les visiteurs non connectés ne voient leur conversation conservée que dans leur navigateur, le temps de la session.`,
   },
   {
     slug: "mentions-legales",

@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import clsx from "clsx";
-import { BookText, ChartLine, Boxes, Building2, FileClock, Gavel, HandCoins, Mail, Map, Radar, Sparkles, Users, SlidersHorizontal, FlaskConical, Activity, Plug } from "lucide-react";
+import { BookText, ChartLine, Boxes, Building2, FileClock, Gavel, HandCoins, Mail, Map, Radar, Sparkles, Users, SlidersHorizontal, FlaskConical, Activity, Plug, Bird } from "lucide-react";
 
 const LINKS = [
   ["/admin", "KPI", ChartLine],
@@ -15,6 +15,7 @@ const LINKS = [
   ["/admin/matieres", "Référentiels matières", FlaskConical],
   ["/admin/radar", "Radar d'approvisionnement", Activity],
   ["/admin/connecteurs", "Connecteurs ERP", Plug],
+  ["/admin/agent", "Agent IA (Chuti)", Bird],
   ["/admin/regions", "Régions", Map],
   ["/admin/prospects", "CRM prospects", Users],
   ["/admin/textes", "Textes légaux", BookText],

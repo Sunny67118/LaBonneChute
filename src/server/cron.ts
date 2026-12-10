@@ -15,7 +15,7 @@ import { materialLabel, weight } from "@/lib/format";
 /** Tâches planifiées (Vercel Cron → /api/cron, ou `npm run cron`). Idempotentes. */
 export async function runCron() {
   const db = await getDb();
-  const report = { flows: {} as Record<string, unknown>, republishReminders: 0, autoReleased: 0, expired: 0, reminders: 0, digests: 0, cancelledPending: 0, orphanPhotos: 0, searchIndexed: 0, subscriptions: { downgrades: 0, trials: 0, graces: 0 } };
+  const report = { flows: {} as Record<string, unknown>, republishReminders: 0, autoReleased: 0, expired: 0, reminders: 0, digests: 0, cancelledPending: 0, orphanPhotos: 0, searchIndexed: 0, agent: {} as Record<string, unknown>, subscriptions: { downgrades: 0, trials: 0, graces: 0 } };
 
   // 0. Abonnements : descentes arrivées à échéance, essais non convertis, impayés après la période de grâce
   report.subscriptions = await applyDueSubscriptionChanges();
@@ -100,6 +100,16 @@ export async function runCron() {
       report.digests++;
     }
     await db.query("update buyer_alerts set last_digest_at = now() where id = any($1::uuid[])", [alerts.map((a) => a.id)]);
+  }
+
+  // Assistant Chuti : purge selon la durée de rétention, index de la base de connaissances à jour.
+  try {
+    const { getAgentSettings } = await import("./agent/config");
+    const { purgeAgentData } = await import("./agent/store");
+    const { syncKbIndex } = await import("./agent/retrieval");
+    report.agent = { purged: (await purgeAgentData((await getAgentSettings()).retention_days)).conversations, kb: await syncKbIndex({ waitMs: 20_000 }) };
+  } catch {
+    report.agent = { error: true };
   }
 
   log.info("cron.done", report);

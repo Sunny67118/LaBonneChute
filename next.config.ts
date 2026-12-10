@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
 // En-têtes de sécurité appliqués à toutes les réponses.
@@ -46,6 +47,8 @@ const nextConfig: NextConfig = {
   },
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   turbopack: {
+    // Worktree Git qui partage le node_modules d'une autre copie (lien symbolique) : TURBOPACK_ROOT=.. en local.
+    ...(process.env.TURBOPACK_ROOT ? { root: path.resolve(process.env.TURBOPACK_ROOT) } : {}),
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],

@@ -46,14 +46,27 @@ export default function ChutiPanel({
   onState: (s: ChutiState) => void;
 }) {
   const router = useRouter();
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  // Visiteurs anonymes : conversation en mémoire de SESSION uniquement (panneau rendu côté client seulement)
+  const [msgs, setMsgs] = useState<Msg[]>(() => {
+    if (config.loggedIn || typeof window === "undefined") return [];
+    try {
+      const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "[]") as Msg[];
+      return Array.isArray(s) ? s.slice(-20) : [];
+    } catch {
+      return [];
+    }
+  });
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<ChutiState>("idle");
   const [convId, setConvId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [view, setView] = useState<"chat" | "history" | "human">("chat");
-  const [width, setWidth] = useState(400);
+  const [width, setWidth] = useState(() => {
+    if (typeof window === "undefined") return 400;
+    const w = Number(localStorage.getItem(WIDTH_KEY));
+    return w >= 320 && w <= 720 ? w : 400;
+  });
   const [attached, setAttached] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -69,18 +82,6 @@ export default function ChutiPanel({
     [onState],
   );
 
-  // Visiteurs anonymes : conversation en mémoire de SESSION uniquement
-  useEffect(() => {
-    if (config.loggedIn) return;
-    try {
-      const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) ?? "[]") as Msg[];
-      if (Array.isArray(s)) setMsgs(s.slice(-20));
-    } catch {
-      /* ignoré */
-    }
-    const w = Number(localStorage.getItem(WIDTH_KEY));
-    if (w >= 320 && w <= 720) setWidth(w);
-  }, [config.loggedIn]);
   useEffect(() => {
     if (config.loggedIn) return;
     try {

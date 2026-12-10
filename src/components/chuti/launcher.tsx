@@ -58,20 +58,8 @@ export function ChutiLauncher() {
   const btnRef = useRef<HTMLButtonElement>(null);
   const mode = pathname.startsWith("/app/vendre") ? "sell" : pathname.startsWith("/app/acheter") ? "buy" : "";
 
-  useEffect(() => {
-    let alive = true;
-    fetch(`/api/agent/config?path=${encodeURIComponent(pathname)}&mode=${mode}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((c: ChutiPublicConfig | null) => alive && setConfig(c))
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [pathname, mode]);
-
   // « Bonjour » : une seule fois par navigateur, discret, disparaît seul
-  useEffect(() => {
-    if (!config?.enabled) return;
+  const sayHelloOnce = useCallback((text: string) => {
     try {
       if (localStorage.getItem(HELLO_KEY)) return;
       localStorage.setItem(HELLO_KEY, "1");
@@ -79,14 +67,25 @@ export function ChutiLauncher() {
       return;
     }
     setState("hello");
-    setBubble(config.bubble);
-    const t1 = setTimeout(() => setState("idle"), 1600);
-    const t2 = setTimeout(() => setBubble(null), 6000);
+    setBubble(text);
+    setTimeout(() => setState((s) => (s === "hello" ? "idle" : s)), 1600);
+    setTimeout(() => setBubble(null), 6000);
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    fetch(`/api/agent/config?path=${encodeURIComponent(pathname)}&mode=${mode}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c: ChutiPublicConfig | null) => {
+        if (!alive) return;
+        setConfig(c);
+        if (c?.enabled) sayHelloOnce(c.bubble);
+      })
+      .catch(() => undefined);
     return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
+      alive = false;
     };
-  }, [config]);
+  }, [pathname, mode, sayHelloOnce]);
 
   const showTip = useCallback(
     (text: string, question: string) => {
