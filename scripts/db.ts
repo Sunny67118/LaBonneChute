@@ -25,6 +25,8 @@ async function main() {
       await seed(db);
       console.log("Données de démonstration insérées. Comptes : vendeur@demo / acheteur@demo / mixte@demo / admin@demo — mot de passe demo1234");
     }
+    const { seedExtraIfMissing } = await import("../src/server/seed-extra");
+    if (await db.tx((q) => seedExtraIfMissing(q))) console.log("Complément de démonstration ajouté (entreprises, lots, ventes, avis, conversations).");
   }
   console.log("OK");
   process.exit(0);

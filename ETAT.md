@@ -32,6 +32,7 @@ Le MVP complet est livré et fonctionne **sans aucune clé** (modes dégradés s
 **Dépôt distant :** `origin` = https://github.com/Sunny67118/LaBonneChute.git, branche `main`. Reprise sur un autre poste : `git clone https://github.com/Sunny67118/LaBonneChute.git`, puis suivre « Relancer » ci-dessous.
 
 ## Déploiement en ligne
+- Données de démo enrichies (10 décembre 2026) : 80 entreprises, environ 170 lots en ligne, 136 ventes, plus de 100 avis. Comptes supplémentaires `client1@demo` à `client52@demo` (mot de passe `demo1234`).
 - **URL : https://la-bonne-chute.vercel.app** (Vercel, projet `la-bonne-chute`, base Neon Postgres `la-bonne-chute-db`, région Francfort).
 - Variables de production : `APP_SECRET`, `CRON_SECRET` (aléatoires), `AUTO_MIGRATE=true`, `AUTO_SEED=true`, `DEMO_MODE=true`, `NEXT_PUBLIC_APP_URL`. `DATABASE_URL` est fourni par l'intégration Neon.
 - Les migrations et les données de démo sont appliquées par l'application au premier démarrage, sous verrou Postgres. Les fichiers (photos, PDF) sont stockés en base (table `stored_files`).

@@ -135,12 +135,24 @@ async function seedIfEmpty(db: Db) {
   }
 }
 
+async function seedExtra(db: Db) {
+  if (!isDemoMode()) return;
+  const { seedExtraIfMissing } = await import("./seed-extra");
+  await db.tx(async (q) => {
+    await q.query("select pg_advisory_xact_lock(724520)");
+    await seedExtraIfMissing(q);
+  });
+}
+
 async function init(): Promise<Db> {
   const url = process.env.DATABASE_URL;
   if (!url) {
     const db = await createPglite(process.env.PGLITE_DIR === "memory" ? undefined : (process.env.PGLITE_DIR ?? ".data/pglite"));
     await migrate(db);
-    if (process.env.AUTO_SEED !== "false") await seedIfEmpty(db);
+    if (process.env.AUTO_SEED !== "false") {
+      await seedIfEmpty(db);
+      await seedExtra(db);
+    }
     return db;
   }
   const db = await createPg(url);
@@ -152,6 +164,8 @@ async function init(): Promise<Db> {
       if (process.env.AUTO_MIGRATE === "true") await migrate(db);
       if (process.env.AUTO_SEED === "true") await seedIfEmpty(db);
     });
+    // Complément de démonstration : ajouté une fois, dans sa propre transaction (tout ou rien).
+    if (process.env.AUTO_SEED === "true") await seedExtra(db);
   }
   return db;
 }

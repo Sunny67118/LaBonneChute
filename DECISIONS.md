@@ -149,3 +149,9 @@ Décisions prises sans validation préalable, comme demandé par le cahier des c
 
 ## Thème clair par défaut (9 décembre 2026)
 - À la demande du propriétaire, le site s'ouvre en **clair** (visiteurs, nouveaux comptes, `/app` et `/admin`). Les comptes existants, qui n'avaient que l'ancienne valeur par défaut « sombre », passent en clair (migration `0012`). Chacun peut toujours choisir « Sombre » ou « Système » dans son menu profil, et ce choix reste mémorisé sur le compte.
+
+## Données de démonstration enrichies (10 décembre 2026)
+- `src/server/seed-extra.ts` ajoute environ 50 entreprises fictives (Alsace), environ 140 lots en ligne (toutes matières), 90 ventes passées sur 12 mois avec avis, des conversations (dont des questions sur les lots du vendeur démo) et des favoris. Comptes `client1@demo` à `client52@demo`, mot de passe `demo1234`.
+- **Complément versionné, sans effacement** : appliqué une seule fois (repère `demo_seed_extra` dans `settings`), dans une transaction (tout ou rien), seulement si `DEMO_MODE=true`. Il s'ajoute aux bases existantes, y compris en production, au démarrage suivant ; `npm run db:seed` l'applique aussi.
+- Les alertes « nouveau lot » déclenchées par ces créations sont nettoyées (on garde les 8 plus récentes) et les e-mails correspondants ne sont pas conservés.
+- Fonctions Vercel en région `fra1` (Francfort), la même que la base Neon : auparavant `iad1` (États-Unis), soit un aller-retour transatlantique par requête SQL.
