@@ -9,6 +9,8 @@ import { Gauge } from "@/components/supply/charts";
 import { fmtQty } from "@/lib/forecast/coverage";
 import { materialLabel } from "@/lib/format";
 import { saveNeedAction } from "@/app/actions/flows";
+import { canForecast } from "@/server/forecast-access";
+import { ForecastLocked } from "@/components/supply/forecast-locked";
 
 export const metadata = { title: "Approvisionnement" };
 
@@ -16,7 +18,16 @@ export const metadata = { title: "Approvisionnement" };
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const ctx = await requireOrg();
-  const [needs, reqs, target] = await Promise.all([listNeeds(ctx.org.id), listRequirements(ctx.org.id), getNumber("coverage_target_probability")]);
+  const [needs, reqs, target, allowed] = await Promise.all([listNeeds(ctx.org.id), listRequirements(ctx.org.id), getNumber("coverage_target_probability"), canForecast(ctx.org.id)]);
+  if (!allowed)
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader eyebrow="Acheter" title="Mon approvisionnement" subtitle="Sachez à l'avance si les chutes de vos voisins couvriront votre besoin." />
+        <Flash sp={sp} />
+        <ForecastLocked canChange={ctx.role === "owner"} />
+        {needs.length > 0 && <p className="text-sm text-text-2">Vos besoins enregistrés sont conservés ({needs.map((n) => n.name).join(", ")}) : ils réapparaissent dès que vous repassez à Connecté.</p>}
+      </div>
+    );
   const demo = needs.some((n) => n.coverage?.demo);
   return (
     <div className="flex flex-col gap-6">

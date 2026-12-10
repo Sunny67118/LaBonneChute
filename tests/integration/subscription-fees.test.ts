@@ -179,3 +179,62 @@ describe("Webhooks Stripe (C1)", () => {
     delete process.env.STRIPE_WEBHOOK_SECRET;
   });
 });
+
+describe("Prévisions réservées à Connecté (complément n° 4, N1)", () => {
+  const user = async () => (await db.one<{ id: string }>("select id from users limit 1"))!.id;
+
+  it("colonne « Prévisions » de la matrice : non / non / oui ; acheteur seul en Connecté : oui", async () => {
+    const ess = await getEntitlements(await seller("P ess"));
+    const vol = await getEntitlements(await seller("P vol", "volume", "active"));
+    const con = await getEntitlements(await seller("P con", "connecte", "active"));
+    expect([ess.canForecast, vol.canForecast, con.canForecast]).toEqual([false, false, true]);
+    expect([ess.forecastHorizonWeeks, con.forecastHorizonWeeks]).toEqual([0, 12]);
+    const buyerOnly = await db.one<{ id: string }>(
+      "insert into organizations(name, lat, lng, can_sell, can_buy, plan, subscription_status, address, city) values ('P acheteur con',48.6,7.75,false,true,'connecte','active','2 rue Test','Testville') returning id",
+    );
+    expect((await getEntitlements(buyerOnly!.id)).canForecast).toBe(true);
+  });
+
+  it("le droit vient de la grille (réglage forecast_plans), pas du code", async () => {
+    const vol = await seller("P grille vol", "volume", "active");
+    await db.query("insert into settings(key, value) values ('forecast_plans', $1) on conflict (key) do update set value = excluded.value", [JSON.stringify(["volume", "connecte"])]);
+    expect((await getEntitlements(vol)).canForecast).toBe(true);
+    await db.query("update settings set value = $1 where key = 'forecast_plans'", [JSON.stringify(["connecte"])]);
+    expect((await getEntitlements(vol)).canForecast).toBe(false);
+  });
+
+  it("montée : déblocage immédiat ; descente : conservé jusqu'à l'échéance, puis verrouillé, données conservées", async () => {
+    const s = await seller("P bascule");
+    expect((await getEntitlements(s)).canForecast).toBe(false);
+    await changePlan((await loadOrg(s))!, "connecte", await user());
+    expect((await getEntitlements(s)).canForecast).toBe(true);
+    await db.query("insert into supply_needs(organization_id, name, material, qty_kg_per_period) values ($1,'Besoin test','acier',1000)", [s]);
+    await db.query("update organizations set subscription_status = 'active', current_period_end = now() + interval '10 days' where id = $1", [s]);
+    const r = await changePlan((await loadOrg(s))!, "volume", await user());
+    expect(r.kind).toBe("downgrade");
+    const note = await db.one<{ body: string }>("select body from notifications where organization_id = $1 order by created_at desc limit 1", [s]);
+    expect(note!.body).toMatch(/perdrez l'accès aux prévisions le/);
+    expect((await getEntitlements(s)).canForecast).toBe(true);
+    await db.query("update organizations set pending_plan_effective_at = now() - interval '1 minute' where id = $1", [s]);
+    expect((await getEntitlements(s)).canForecast).toBe(false);
+    expect((await db.one<{ n: number }>("select count(*)::int n from supply_needs where organization_id = $1", [s]))!.n).toBe(1);
+  });
+
+  it("défaut de paiement : prévisions conservées pendant la grâce, puis coupées", async () => {
+    const s = await seller("P grace", "connecte", "active");
+    await markSubscriptionPastDue(s);
+    expect((await getEntitlements(s)).canForecast).toBe(true);
+    await db.query("update organizations set grace_until = now() - interval '1 minute' where id = $1", [s]);
+    expect((await getEntitlements(s)).canForecast).toBe(false);
+  });
+
+  it("frais d'installation : pas à la souscription, une seule fois à l'activation du connecteur", async () => {
+    const { chargeConnectorSetupIfDue } = await import("@/server/billing");
+    const s = await seller("P setup");
+    await changePlan((await loadOrg(s))!, "connecte", await user());
+    expect((await db.one<{ connector_setup_paid: boolean }>("select connector_setup_paid from organizations where id = $1", [s]))!.connector_setup_paid).toBe(false);
+    const first = await chargeConnectorSetupIfDue(s, await user());
+    const second = await chargeConnectorSetupIfDue(s, await user());
+    expect([first.charged, first.cents, second.charged]).toEqual([true, 150000, false]);
+  });
+});

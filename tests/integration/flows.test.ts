@@ -23,6 +23,8 @@ beforeAll(async () => {
   );
   seller = demo.find((d) => d.email === "vendeur@demo")!.org;
   buyer = demo.find((d) => d.email === "acheteur@demo")!.org;
+  // Le radar complet est réservé à Connecté (complément n° 4) : l'acheteur de test y est abonné.
+  await db.query("update organizations set plan = 'connecte', subscription_status = 'active' where id = $1", [buyer]);
 }, 180_000);
 
 describe("Flux de démonstration", () => {
@@ -73,6 +75,8 @@ describe("Confidentialité (L5)", () => {
   it("un autre acheteur ne voit pas le besoin d'autrui ; le vendeur ne lit que ses flux", async () => {
     const needs = await listNeeds(buyer);
     const other = (await db.one<{ id: string }>("select id from organizations where id <> $1 and can_buy limit 1", [buyer]))!.id;
+    // Autre organisation AVEC Connecté : le verrou de formule ne masque pas le contrôle de propriété.
+    await db.query("update organizations set plan = 'connecte', subscription_status = 'active' where id = $1", [other]);
     expect(await needDetail(other, needs[0].id)).toBeNull();
     const f = await db.one<{ id: string }>("select id from supply_flows where organization_id <> $1 limit 1", [seller]);
     expect(await getSellerFlow(seller, f!.id)).toBeNull();
@@ -140,5 +144,53 @@ describe("Tâche quotidienne (L4)", () => {
     const jobs = await db.query<{ status: string }>("select status from ml_job_runs where job = 'flux.quotidien'");
     expect(jobs.length).toBeGreaterThanOrEqual(2);
     expect(jobs.every((j) => j.status === "ok")).toBe(true);
+  }, 120_000);
+});
+
+
+describe("Verrou Connecté (complément n° 4, N1)", () => {
+  it("sans Connecté : fiabilité visible, aucune prévision ; besoin et scénario refusés", async () => {
+    const other = (await db.one<{ id: string }>("insert into organizations(name, lat, lng, can_buy, plan, address, city) values ('Acheteur Essentiel',48.6,7.7,true,'essentiel','1 rue X','Strasbourg') returning id"))!.id;
+    const f = await db.one<{ id: string }>("select id from supply_flows where spec_cluster = 'demo|s235-hebdo'");
+    const src = (await buyerSource(f!.id, other))!;
+    expect(src.view.forecastLocked).toBe(true);
+    expect(src.view.volume).toBeUndefined();
+    expect(src.view.nextWindow).toBeUndefined();
+    expect(src.view.category).toBeTruthy();
+    expect(src.view.deposits).toMatch(/dépôt/);
+    const { saveNeed, listNeeds: ln } = await import("@/server/supply");
+    await expect(saveNeed(other, { name: "Test", material: "acier", requirement_id: null, qty_kg_per_period: 1000, period_weeks: 4, reaction_days: 7, tolerance_pct: 10, radius_km: 50, capturable_share: null, alerts: { missing: true, regularity: true, new_source: true, coverage: true, dominant: true } })).rejects.toThrow(/Connecté/);
+    const needs = await listNeeds(buyer);
+    await expect(needDetail(other, needs[0].id)).rejects.toThrow();
+    // Besoin existant d'une organisation redescendue : conservé, listé sans couverture.
+    await db.query("insert into supply_needs(organization_id, name, material, qty_kg_per_period) values ($1,'Ancien besoin','acier',1000)", [other]);
+    const mine = await ln(other);
+    expect(mine.length).toBe(1);
+    expect(mine[0].coverage).toBeNull();
+    expect(mine[0].locked).toBe(true);
+  });
+
+  it("vendeur sans Connecté : historique et fiabilité, pas de prévision de ses flux", async () => {
+    await db.query("update organizations set plan = 'essentiel', subscription_status = 'none' where id = $1", [seller]);
+    const f = await db.one<{ id: string }>("select id from supply_flows where organization_id = $1 and demo limit 1", [seller]);
+    const sf = (await getSellerFlow(seller, f!.id))!;
+    expect(sf.forecastLocked).toBe(true);
+    expect(sf.forecast?.weekly ?? []).toEqual([]);
+    expect(sf.forecast?.next_deposit ?? null).toBeNull();
+    expect(sf.observations.length).toBeGreaterThan(0);
+    expect(sf.buyerView.nextWindow).toBeUndefined();
+  });
+
+  it("tâche quotidienne : prévision complète seulement pour les flux utiles à un ayant droit", async () => {
+    const r = await runFlowJobs({ now, train: "never" }, db);
+    const fc = r.forecasts as { flows: number; descriptive: number };
+    expect(fc.descriptive).toBeGreaterThan(0);
+    expect(fc.descriptive).toBeLessThan(fc.flows);
+    const linked = await db.one<{ d: boolean }>(
+      `select (x.reliability->>'descriptive')::boolean d from need_flow_links l join supply_needs n on n.id = l.need_id
+       join lateral (select reliability from flow_forecasts where flow_id = l.flow_id order by computed_at desc limit 1) x on true where n.organization_id = $1 limit 1`,
+      [buyer],
+    );
+    expect(linked!.d).toBe(false);
   }, 120_000);
 });

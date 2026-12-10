@@ -49,6 +49,8 @@ export interface FlowForecast {
   n_deposits: number;
   insufficient: boolean;
   anomalies: Anomaly[];
+  /** Calcul descriptif seulement (score, catégorie, passé) : aucune prévision n'a été simulée. */
+  descriptive?: boolean;
   stats: { monthlyP50Kg: number | null; trendPerWeek: number; specStability: number | null; conformity: number | null; nTransactions: number; lastDeposit: string | null; medianIntervalDays: number | null };
 }
 
@@ -59,7 +61,7 @@ export interface ForecastEngine {
 
 export const DEFAULT_HORIZON = 12;
 
-export function statsForecast(input: ForecastInput, opts: { minDeposits?: number; nSims?: number } = {}): FlowForecast {
+export function statsForecast(input: ForecastInput, opts: { minDeposits?: number; nSims?: number; describeOnly?: boolean } = {}): FlowForecast {
   const H = input.horizon ?? DEFAULT_HORIZON;
   const s = summarize(input.observations, input.now);
   const reg = regularity(s, { declared: input.declared, minDeposits: opts.minDeposits });
@@ -85,6 +87,8 @@ export function statsForecast(input: ForecastInput, opts: { minDeposits?: number
   };
   // « Données insuffisantes » plutôt qu'un chiffre trompeur (critère d'acceptation n° 3).
   if (insufficient) return { ...base, level: "insuffisant", model_version: STATS_MODEL_VERSION, weekly: [], cumulative: [], next_deposit: null, p_deposit: [], insufficient: true };
+  // Économie de calcul (N1) : flux sans aucun utilisateur ayant droit aux prévisions → pas de simulation.
+  if (opts.describeOnly) return { ...base, level: "stats", model_version: STATS_MODEL_VERSION, weekly: [], cumulative: [], next_deposit: null, p_deposit: [], insufficient: false, descriptive: true };
   const params = fitLevel0(s, FAMILY_PRIORS[input.material] ?? FAMILY_PRIORS.autre);
   const sim = simulateLevel0(params, s.lastT, input.now, H, { n: opts.nSims ?? 2000, seed: seedOf(input.id) });
   const c4 = sim.cumulative[Math.min(3, sim.cumulative.length - 1)];

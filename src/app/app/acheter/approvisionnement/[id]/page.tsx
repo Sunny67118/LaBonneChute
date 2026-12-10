@@ -10,6 +10,8 @@ import { CoverageChart, Gauge, SharesDonut } from "@/components/supply/charts";
 import { fmtQty } from "@/lib/forecast/coverage";
 import { materialLabel } from "@/lib/format";
 import { linkFlowAction, needOpAction, saveNeedAction } from "@/app/actions/flows";
+import { canForecast } from "@/server/forecast-access";
+import { ForecastLocked } from "@/components/supply/forecast-locked";
 
 export const metadata = { title: "Besoin d'approvisionnement" };
 
@@ -20,6 +22,13 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const { id } = await params;
   const sp = await searchParams;
   const ctx = await requireOrg();
+  if (!(await canForecast(ctx.org.id)))
+    return (
+      <div className="flex flex-col gap-6">
+        <PageHeader eyebrow={<Link href="/app/acheter/approvisionnement" className="underline">Mon approvisionnement</Link>} title="Mon besoin" />
+        <ForecastLocked canChange={ctx.role === "owner"} />
+      </div>
+    );
   const d = await needDetail(ctx.org.id, id);
   if (!d) notFound();
   const target = await getNumber("coverage_target_probability");

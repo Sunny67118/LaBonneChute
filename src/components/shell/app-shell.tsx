@@ -12,7 +12,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import clsx from "clsx";
-import { ArrowLeftRight, Bell, BellRing, Boxes, Building2, Camera, ChevronDown, ClipboardList, CreditCard, FileSpreadsheet, FileText, HandCoins, Heart, KeyRound, LayoutDashboard, Leaf, LifeBuoy, LogOut, MessagesSquare, MonitorSmartphone, Plus, QrCode, Radar, Repeat, Search, Shield, ShoppingBag } from "lucide-react";
+import { ArrowLeftRight, Bell, BellRing, Boxes, Building2, Camera, ChevronDown, ClipboardList, CreditCard, FileSpreadsheet, FileText, HandCoins, Heart, KeyRound, LayoutDashboard, Leaf, LifeBuoy, Lock, LogOut, MessagesSquare, MonitorSmartphone, Plus, QrCode, Radar, Repeat, Search, Shield, ShoppingBag } from "lucide-react";
 import { Logo } from "./logo";
 import { ThemePicker } from "./theme-picker";
 import { duration, ease, spring, staggerDelay } from "@/lib/motion";
@@ -20,7 +20,7 @@ import { logoutAction, logoutEverywhereAction, switchOrgAction } from "@/app/act
 import { activateSideAction } from "@/app/actions/ui";
 
 export type Mode = "sell" | "buy";
-type Item = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; primary?: boolean; exact?: boolean };
+type Item = { href: string; label: string; icon: React.ComponentType<{ className?: string }>; primary?: boolean; exact?: boolean; locked?: string };
 
 export interface ShellProps {
   userName: string;
@@ -31,6 +31,8 @@ export interface ShellProps {
   canSell: boolean;
   canBuy: boolean;
   plan: string;
+  /** Droit aux prévisions (Connecté) : sinon cadenas sur « Mon approvisionnement » */
+  canForecast?: boolean;
   isAdmin: boolean;
   unread: number;
   unreadMessages: number;
@@ -39,13 +41,13 @@ export interface ShellProps {
   children: React.ReactNode;
 }
 
-function navFor(mode: Mode, plan: string): Item[] {
+function navFor(mode: Mode, plan: string, canForecast = false): Item[] {
   if (mode === "sell")
     return [
       { href: "/app/vendre", label: "Accueil vendeur", icon: LayoutDashboard, exact: true },
       { href: "/app/vendre/declarer", label: "Déclarer des chutes", icon: Camera, primary: true },
       { href: "/app/vendre/lots", label: "Mes lots", icon: Boxes },
-      { href: "/app/vendre/flux", label: "Mes flux", icon: Repeat },
+      { href: "/app/vendre/flux", label: "Mes sources régulières", icon: Repeat },
       { href: "/app/vendre/ventes", label: "Ventes et paiements", icon: HandCoins },
       plan === "essentiel"
         ? { href: "/app/vendre/qr", label: "QR code d'atelier", icon: QrCode }
@@ -56,7 +58,7 @@ function navFor(mode: Mode, plan: string): Item[] {
     { href: "/app/acheter/catalogue", label: "Trouver de la matière", icon: Search, primary: true },
     { href: "/app/acheter/alertes", label: "Mes alertes", icon: BellRing },
     { href: "/app/acheter/besoins", label: "Cahiers des charges", icon: ClipboardList },
-    { href: "/app/acheter/approvisionnement", label: "Approvisionnement", icon: Radar },
+    { href: "/app/acheter/approvisionnement", label: "Mon approvisionnement", icon: Radar, locked: canForecast ? undefined : "Connecté" },
     { href: "/app/acheter/achats", label: "Mes achats", icon: ShoppingBag },
     { href: "/app/acheter/favoris", label: "Favoris", icon: Heart },
   ];
@@ -100,7 +102,7 @@ export function AppShell(p: ShellProps) {
   };
 
   const both = p.canSell && p.canBuy;
-  const items = navFor(mode, p.plan);
+  const items = navFor(mode, p.plan, p.canForecast);
   const primary = items.find((i) => i.primary)!;
 
   return (
@@ -225,6 +227,12 @@ function NavLink({ item, active, badge = 0 }: { item: Item; active: boolean; bad
       {active && <motion.span layoutId="nav-active" className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-accent" transition={spring} />}
       <Icon className={clsx("h-[18px] w-[18px]", active && "text-accent")} aria-hidden />
       <span className="flex-1">{item.label}</span>
+      {item.locked && (
+        <span className="inline-flex items-center gap-1 rounded-full border border-line px-1.5 text-[10px] font-semibold text-text-2" title={`Inclus dans la formule ${item.locked}`}>
+          <Lock aria-hidden className="h-3 w-3" />
+          {item.locked}
+        </span>
+      )}
       {badge > 0 && <span className="tabular rounded-full bg-accent px-1.5 text-[10px] font-bold text-on-accent">{badge}</span>}
     </Link>
   );

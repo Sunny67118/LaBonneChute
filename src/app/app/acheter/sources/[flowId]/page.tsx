@@ -5,6 +5,7 @@ import { buyerSource } from "@/server/flows";
 import { Badge, Button, Card, Flash, PageHeader } from "@/components/ui";
 import { materialLabel, weight } from "@/lib/format";
 import { followFlowAction } from "@/app/actions/flows";
+import { ForecastLocked } from "@/components/supply/forecast-locked";
 
 export const metadata = { title: "Source récurrente" };
 
@@ -19,6 +20,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const rows: [string, string | undefined][] = [
     ["Régularité", v.category],
     ["Profil", v.profile],
+    ["Dépôts passés", v.deposits],
     ["Volume habituel", v.volume],
     ["Prochain dépôt attendu", v.nextWindow],
     ["Tendance", v.trend],
@@ -57,6 +59,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         </ul>
         <p className="mt-3 text-sm"><Link href="/aide/radar" className="underline">Comment est calculé ce score ?</Link></p>
       </Card>
+      {v.forecastLocked && <ForecastLocked compact canChange={ctx.role === "owner"} title="Prochain dépôt et volumes prévus" />}
       <Card>
         <h2 className="mb-2 font-semibold">Lots en ligne de cette source</h2>
         {s.lots.length === 0 ? <p className="text-sm text-text-2">Aucun lot en ligne en ce moment. Suivez la source pour être prévenu.</p> : (

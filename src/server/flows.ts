@@ -3,12 +3,13 @@ import { z } from "zod";
 import { getDb, type Queryable } from "./db";
 import { getSettings } from "./settings";
 import { loadSpecRefs } from "./specs";
-import { audit } from "./notify";
+import { audit, notify } from "./notify";
 import { UserError } from "@/lib/errors";
 import { materialLabel } from "@/lib/format";
 import { compatibility, defsFor, type RequirementCriteria, type Specs, type Verdict } from "@/lib/specs";
 import { clusterLabel, specCluster } from "@/lib/forecast/cluster";
-import { buyerFlowView, type BuyerFlowView, type Visibility } from "@/lib/forecast/privacy";
+import { buyerFlowView, type BuyerFlowView, type ViewMode, type Visibility } from "@/lib/forecast/privacy";
+import { canForecast } from "./forecast-access";
 import { mlEligible, mlEngine, statsForecast, type FlowForecast } from "@/lib/forecast/engine";
 import { fillWeeks, isoDay, type Declared, type WeekObs } from "@/lib/forecast/stats";
 import type { MlModel } from "@/lib/forecast/ml";
@@ -46,7 +47,7 @@ export interface ForecastRow {
   category: FlowForecast["category"] | null;
   profile: FlowForecast["profile"] | null;
   factors: (FlowForecast["factors"][number])[] | null;
-  reliability: { cumulative?: FlowForecast["cumulative"]; p_deposit?: number[]; stats?: FlowForecast["stats"]; validation?: { stats: number; ml: number | null; use: "stats" | "ml" } | null } | null;
+  reliability: { cumulative?: FlowForecast["cumulative"]; p_deposit?: number[]; stats?: FlowForecast["stats"]; validation?: { stats: number; ml: number | null; use: "stats" | "ml" } | null; descriptive?: boolean } | null;
   n_observations: number;
   n_deposits: number;
   insufficient: boolean;
@@ -209,7 +210,7 @@ export async function saveForecast(flowId: string, f: FlowForecast, validation: 
        n_observations, n_deposits, insufficient, anomalies) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
     [
       flowId, f.model_version, f.level, f.horizon_weeks, JSON.stringify(f.weekly), f.next_deposit ? JSON.stringify(f.next_deposit) : null, f.regularity_score, f.category, f.profile,
-      JSON.stringify(f.factors), JSON.stringify({ cumulative: f.cumulative, p_deposit: f.p_deposit, stats: f.stats, validation }), f.n_observations, f.n_deposits, f.insufficient, JSON.stringify(f.anomalies),
+      JSON.stringify(f.factors), JSON.stringify({ cumulative: f.cumulative, p_deposit: f.p_deposit, stats: f.stats, validation, descriptive: f.descriptive ?? false }), f.n_observations, f.n_deposits, f.insufficient, JSON.stringify(f.anomalies),
     ],
   );
   // Historique court (comparaison d'une semaine à l'autre pour les alertes), pas d'accumulation.
@@ -237,7 +238,8 @@ export async function refreshFlowNow(flowId: string, q?: Queryable) {
   await computeObservations(flowId, db);
   const s = await getSettings(db);
   const obs = await loadObservations(flowId, db);
-  const f = statsForecast({ id: flow.id, material: flow.material, observations: obs, declared: flow.declared, now: new Date() }, { minDeposits: Number(s.flow_min_deposits) });
+  // Score et catégorie seulement : la prévision complète est calculée à la demande pour un ayant droit, ou la nuit.
+  const f = statsForecast({ id: flow.id, material: flow.material, observations: obs, declared: flow.declared, now: new Date() }, { minDeposits: Number(s.flow_min_deposits), describeOnly: true });
   await saveForecast(flowId, f, null, db);
 }
 
@@ -263,7 +265,45 @@ function factsOf(flow: Pick<FlowRow, "visibility">, f: ForecastRow | undefined) 
   } as const;
 }
 
-export const viewOf = (flow: Pick<FlowRow, "visibility">, f: ForecastRow | undefined): BuyerFlowView => buyerFlowView(factsOf(flow, f));
+export const viewOf = (flow: Pick<FlowRow, "visibility">, f: ForecastRow | undefined, mode: ViewMode = "full"): BuyerFlowView => buyerFlowView(factsOf(flow, f), mode);
+
+/** Une prévision « descriptive » (sans simulation) n'est pas une prévision : à calculer à la demande pour un ayant droit. */
+export const hasPrediction = (f: ForecastRow | undefined | null) => !!f && !f.insufficient && !f.reliability?.descriptive && (f.reliability?.cumulative?.length ?? 0) > 0;
+
+/**
+ * Calcul à la demande (réservé aux organisations ayant droit, appelé après le contrôle d'accès) : flux dont la
+ * dernière prévision est seulement descriptive. Niveau 0, rapide (quelques millisecondes par flux).
+ */
+export async function ensurePredictions(flowIds: string[], q?: Queryable): Promise<Map<string, ForecastRow>> {
+  const db = q ?? (await getDb());
+  const fc = await latestForecasts(flowIds, db);
+  const missing = flowIds.filter((id) => { const f = fc.get(id); return !f || (!f.insufficient && !hasPrediction(f)); });
+  if (!missing.length) return fc;
+  const s = await getSettings(db);
+  for (const id of missing) {
+    const flow = await db.one<FlowRow>("select * from supply_flows where id = $1", [id]);
+    if (!flow) continue;
+    const obs = await loadObservations(id, db);
+    const f = statsForecast({ id, material: flow.material, observations: obs, declared: flow.declared, now: new Date() }, { minDeposits: Number(s.flow_min_deposits) });
+    await saveForecast(id, f, fc.get(id)?.reliability?.validation ?? null, db);
+  }
+  return latestForecasts(flowIds, db);
+}
+
+/** Version sans prévision d'une ligne de prévision (formules sans droit) : score, catégorie, profil et passé seulement. */
+export function stripPrediction(f: ForecastRow | null): ForecastRow | null {
+  if (!f) return null;
+  const st = f.reliability?.stats;
+  return {
+    ...f,
+    weekly: [],
+    next_deposit: null,
+    anomalies: [],
+    level: f.insufficient ? "insuffisant" : "stats",
+    model_version: "",
+    reliability: { descriptive: true, stats: st ? { ...st, monthlyP50Kg: null } : undefined },
+  };
+}
 
 export interface BuyerSource {
   id: string;
@@ -289,7 +329,8 @@ export async function buyerSource(flowId: string, viewerOrgId: string): Promise<
     [flowId, viewerOrgId],
   );
   if (!f) return null;
-  const fc = (await latestForecasts([flowId], db)).get(flowId);
+  const allowed = await canForecast(viewerOrgId, db);
+  const fc = (allowed ? await ensurePredictions([flowId], db) : await latestForecasts([flowId], db)).get(flowId);
   const [follow, lots] = await Promise.all([
     db.one("select 1 from flow_follows where flow_id = $1 and organization_id = $2", [flowId, viewerOrgId]),
     db.query<{ id: string; title: string; estimated_weight_kg: string }>(
@@ -305,7 +346,7 @@ export async function buyerSource(flowId: string, viewerOrgId: string): Promise<
     city: f.city,
     distanceKm: f.distance == null ? null : Math.round(Number(f.distance)),
     demo: f.demo,
-    view: viewOf(f, fc),
+    view: viewOf(f, fc, allowed ? "full" : "descriptive"),
     following: !!follow,
     computedAt: fc?.computed_at ?? null,
     lots,
@@ -323,7 +364,7 @@ export interface CompatibleFlow {
 }
 
 /** Flux actifs compatibles avec une matière (et un cahier des charges) dans un rayon autour de l'acheteur. */
-export async function compatibleFlows(buyerOrgId: string, o: { material: string; radiusKm: number; criteria?: RequirementCriteria | null; limit?: number }, q?: Queryable): Promise<CompatibleFlow[]> {
+export async function compatibleFlows(buyerOrgId: string, o: { material: string; radiusKm: number; criteria?: RequirementCriteria | null; limit?: number; mode?: ViewMode }, q?: Queryable): Promise<CompatibleFlow[]> {
   const db = q ?? (await getDb());
   const rows = await db.query<FlowRow & { seller_name: string; distance: number }>(
     `select f.*, o.name seller_name, distance_km(b.lat, b.lng, f.lat, f.lng) distance
@@ -342,8 +383,20 @@ export async function compatibleFlows(buyerOrgId: string, o: { material: string;
     distanceKm: Math.round(Number(r.distance)),
     demo: r.demo,
     verdict: refs && o.criteria ? compatibility(defsFor(refs.defs, r.material), { material: o.material, criteria: o.criteria }, { material: r.material, specs: r.reference_specs ?? {} }).verdict : null,
-    view: viewOf(r, fc.get(r.id)),
+    view: viewOf(r, fc.get(r.id), o.mode ?? "descriptive"),
   }));
+}
+
+/** « Suivre cette source » (toutes formules) : notification de chaque nouveau lot publié par la source. */
+export async function notifyFollowers(flowId: string, lotId: string, q?: Queryable): Promise<number> {
+  const db = q ?? (await getDb());
+  const lot = await db.one<{ title: string; seller_org_id: string }>("select title, seller_org_id from lots where id = $1", [lotId]);
+  const flow = await db.one<{ label: string }>("select label from supply_flows where id = $1", [flowId]);
+  if (!lot || !flow) return 0;
+  const followers = await db.query<{ organization_id: string }>("select organization_id from flow_follows where flow_id = $1 and organization_id <> $2", [flowId, lot.seller_org_id]);
+  for (const f of followers)
+    await notify(f.organization_id, { kind: "source.new_lot", title: `Nouveau lot d'une source suivie : ${flow.label}`, body: lot.title, link: `/app/acheter/catalogue/${lotId}`, scope: "buy" }, db);
+  return followers.length;
 }
 
 export async function setFollow(orgId: string, flowId: string, on: boolean) {
@@ -367,8 +420,10 @@ export async function listSellerFlows(orgId: string) {
      from supply_flows f where f.organization_id = $1 and f.status <> 'archive' order by f.demo, f.updated_at desc`,
     [orgId],
   );
-  const fc = await latestForecasts(flows.map((f) => f.id), db);
-  return flows.map((f) => ({ ...f, forecast: fc.get(f.id) ?? null }));
+  const allowed = await canForecast(orgId, db);
+  const fc = allowed ? await ensurePredictions(flows.filter((f) => f.status === "actif").map((f) => f.id), db) : await latestForecasts(flows.map((f) => f.id), db);
+  const fc2 = allowed ? new Map([...(await latestForecasts(flows.map((f) => f.id), db)), ...fc]) : fc;
+  return flows.map((f) => ({ ...f, forecast: allowed ? (fc2.get(f.id) ?? null) : stripPrediction(fc2.get(f.id) ?? null), forecastLocked: !allowed }));
 }
 
 export async function getSellerFlow(orgId: string, flowId: string) {
@@ -385,9 +440,11 @@ export async function getSellerFlow(orgId: string, flowId: string) {
     db.one<{ n: number }>("select count(*)::int n from flow_follows where flow_id = $1", [flowId]),
     db.one<{ n: number }>("select count(*)::int n from need_flow_links where flow_id = $1", [flowId]),
   ]);
-  const forecast = (await latestForecasts([flowId], db)).get(flowId) ?? null;
+  const allowed = await canForecast(orgId, db);
+  const raw = (allowed ? await ensurePredictions([flowId], db) : await latestForecasts([flowId], db)).get(flowId) ?? null;
+  const forecast = allowed ? raw : stripPrediction(raw);
   const others = await db.query<{ id: string; label: string }>("select id, label from supply_flows where organization_id = $1 and material = $2 and id <> $3 and status <> 'archive' and not demo", [orgId, flow.material, flowId]);
-  return { flow, observations: obs, lots, followers: followers?.n ?? 0, linkedNeeds: needs?.n ?? 0, forecast, buyerView: viewOf(flow, forecast ?? undefined), others };
+  return { flow, observations: obs, lots, followers: followers?.n ?? 0, linkedNeeds: needs?.n ?? 0, forecast, forecastLocked: !allowed, buyerView: viewOf(flow, raw ?? undefined, allowed ? "full" : "descriptive"), others };
 }
 
 export const DeclareSchema = z.object({

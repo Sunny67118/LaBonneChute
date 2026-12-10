@@ -4,10 +4,10 @@ import { getDb, type Queryable } from "./db";
 import { getStripe, appUrl } from "./stripe";
 import { getPlans, getSettings } from "./settings";
 import { audit, notify } from "./notify";
-import { getEntitlements } from "./entitlements";
+import { getEntitlements, getPricingGrid } from "./entitlements";
 import type { Org } from "./auth";
 import type { PlanCode } from "@/lib/pricing";
-import { PLAN_FEATURE_LABELS, PLAN_LABELS, PLAN_RANK, lostFeatures } from "@/lib/entitlements";
+import { PLAN_FEATURE_LABELS, PLAN_LABELS, PLAN_RANK, lostFeatures, type PricingGrid } from "@/lib/entitlements";
 import { UserError as BusinessError } from "@/lib/errors";
 
 /**
@@ -31,6 +31,33 @@ export interface ChangeResult {
 }
 
 const PERIOD_DAYS = 30;
+
+/** Frais d'installation Connecté facturés à l'activation du connecteur (première clé API), pas à la souscription. */
+export async function setupAtActivation(): Promise<boolean> {
+  return (await getSettings()).connector_setup_fee_at_activation !== false;
+}
+
+/**
+ * Activation effective du connecteur (première clé API d'une organisation Connecté) : facture les frais
+ * d'installation une seule fois. Avec Stripe : ligne ajoutée à la prochaine facture ; sans Stripe : simulé.
+ */
+export async function chargeConnectorSetupIfDue(orgId: string, userId: string | null): Promise<{ charged: boolean; simulated: boolean; cents: number }> {
+  const db = await getDb();
+  if (!(await setupAtActivation())) return { charged: false, simulated: true, cents: 0 };
+  const org = await db.one<{ plan: PlanCode; connector_setup_paid: boolean; stripe_customer_id: string | null }>("select plan, connector_setup_paid, stripe_customer_id from organizations where id = $1", [orgId]);
+  if (!org || org.connector_setup_paid || org.plan !== "connecte") return { charged: false, simulated: true, cents: 0 };
+  const p = (await getPlans()).find((x) => x.code === "connecte");
+  const cents = Number(p?.setup_fee_cents ?? 0);
+  // Marqué d'abord (verrou logique) : jamais deux facturations, même en cas de double clic.
+  const claimed = await db.one("update organizations set connector_setup_paid = true, updated_at = now() where id = $1 and not connector_setup_paid returning id", [orgId]);
+  if (!claimed || cents <= 0) return { charged: false, simulated: true, cents: 0 };
+  const stripe = await getStripe();
+  if (stripe && org.stripe_customer_id) {
+    await stripe.invoiceItems.create({ customer: org.stripe_customer_id, amount: cents, currency: "eur", description: "Frais d'installation du connecteur ERP/MES (une fois)" });
+  }
+  await audit("subscription.connector_setup_fee", { userId, orgId, targetType: "organization", targetId: orgId, details: { cents, simulated: !(stripe && org.stripe_customer_id) } });
+  return { charged: true, simulated: !(stripe && org.stripe_customer_id), cents };
+}
 const days = (n: number) => new Date(Date.now() + n * 86400_000);
 export const frDate = (d: string | Date) => new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Paris" });
 
@@ -53,8 +80,8 @@ function periodEnd(org: Org): Date {
 }
 
 /** Ce qui sera désactivé par une descente (affiché AVANT confirmation). */
-export function downgradeImpact(from: PlanCode, to: PlanCode): string[] {
-  return lostFeatures(from, to).map((f) => PLAN_FEATURE_LABELS[f]);
+export function downgradeImpact(from: PlanCode, to: PlanCode, grid?: Pick<PricingGrid, "forecastPlans"> | null): string[] {
+  return lostFeatures(from, to, grid).map((f) => PLAN_FEATURE_LABELS[f]);
 }
 
 export async function changePlan(org: Org, plan: PlanCode, userId: string | null, source: ChangeSource = "user"): Promise<ChangeResult> {
@@ -86,8 +113,8 @@ export async function changePlan(org: Org, plan: PlanCode, userId: string | null
           metadata: { organization_id: org.id, plan },
         });
         await db.query(
-          "update organizations set plan = $2, pending_plan = null, pending_plan_effective_at = null, connector_setup_paid = connector_setup_paid or $2 = 'connecte' where id = $1",
-          [org.id, plan],
+          "update organizations set plan = $2, pending_plan = null, pending_plan_effective_at = null, connector_setup_paid = connector_setup_paid or ($2 = 'connecte' and not $3) where id = $1",
+          [org.id, plan, await setupAtActivation()],
         );
         await recordChange(org.id, current, plan, source, { stripe: true }, userId);
         return { simulated: false, kind: "upgrade" };
@@ -102,8 +129,8 @@ export async function changePlan(org: Org, plan: PlanCode, userId: string | null
     await db.query(
       `update organizations set plan = $2, subscription_status = $3, subscription_trial_ends_at = $4, current_period_end = $5,
          trial_used = trial_used or $6, grace_until = null, pending_plan = null, pending_plan_effective_at = null,
-         connector_setup_paid = connector_setup_paid or $2 = 'connecte', updated_at = now() where id = $1`,
-      [org.id, plan, trial ? "trialing" : "active", trialEnd, trialEnd ?? days(PERIOD_DAYS).toISOString(), trial],
+         connector_setup_paid = connector_setup_paid or ($2 = 'connecte' and not $7), updated_at = now() where id = $1`,
+      [org.id, plan, trial ? "trialing" : "active", trialEnd, trialEnd ?? days(PERIOD_DAYS).toISOString(), trial, await setupAtActivation()],
     );
     await recordChange(org.id, current, plan, source, { simulated: true, trial }, userId);
     await notify(org.id, {
@@ -128,11 +155,13 @@ export async function changePlan(org: Org, plan: PlanCode, userId: string | null
   await db.query("update organizations set pending_plan = $2, pending_plan_effective_at = $3, updated_at = now() where id = $1", [org.id, plan, effectiveAt]);
   await audit("subscription.downgrade_scheduled", { userId, orgId: org.id, targetType: "organization", targetId: org.id, details: { from: current, to: plan, source, effective_at: effectiveAt.toISOString(), simulated: !stripe } });
   await bumpEntitlements(org.id);
-  const lost = downgradeImpact(current, plan);
+  const grid = await getPricingGrid();
+  const lost = downgradeImpact(current, plan, grid);
+  const losesForecast = lostFeatures(current, plan, grid).includes("forecast");
   await notify(org.id, {
     kind: "subscription",
     title: `Vous gardez ${PLAN_LABELS[current]} jusqu'au ${frDate(effectiveAt)}`,
-    body: `Passage à ${p.label} programmé à cette date.${lost.length ? ` Seront suspendus : ${lost.join(", ")}.` : ""} Vous pouvez annuler ce changement d'ici là.`,
+    body: `Passage à ${p.label} programmé à cette date.${lost.length ? ` Seront suspendus : ${lost.join(", ")}.` : ""}${losesForecast ? ` Vous perdrez l'accès aux prévisions le ${frDate(effectiveAt)} ; vos besoins et sources suivies sont conservés et redeviennent visibles si vous revenez à Connecté.` : ""} Vous pouvez annuler ce changement d'ici là.`,
     link: "/app/abonnement",
     email: true,
   });
@@ -149,8 +178,9 @@ async function subscriptionCheckout(stripe: Stripe, org: Org, plan: PlanCode, pr
     await db.query("update organizations set stripe_customer_id = $2 where id = $1", [org.id, customer]);
   }
   const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [{ price: priceId, quantity: 1 }];
-  // Frais d'installation Connecté : prix ponctuel ajouté à la première facture.
-  if (plan === "connecte" && !org.connector_setup_paid && setupFeeCents > 0)
+  // Frais d'installation Connecté : prix ponctuel ajouté à la première facture, sauf s'ils sont facturés
+  // à l'activation effective du connecteur (réglage connector_setup_fee_at_activation, par défaut).
+  if (plan === "connecte" && !org.connector_setup_paid && setupFeeCents > 0 && !settings.connector_setup_fee_at_activation)
     lineItems.push({ quantity: 1, price_data: { currency: "eur", unit_amount: setupFeeCents, product_data: { name: "Frais d'installation du connecteur ERP/MES (une fois)" } } });
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",

@@ -41,6 +41,9 @@ export interface FlowFacts {
   level: "stats" | "ml" | "insuffisant";
 }
 
+/** full : formule avec prévisions (Connecté) ; descriptive : badge de fiabilité et passé seulement, aucune prévision. */
+export type ViewMode = "full" | "descriptive";
+
 export interface BuyerFlowView {
   hidden: boolean;
   category: string;
@@ -52,17 +55,31 @@ export interface BuyerFlowView {
   conformity?: string;
   transactions?: string;
   level?: string;
+  deposits?: string;
+  /** Vrai si des éléments de prévision ont été retirés faute de droit (aperçu verrouillé à afficher). */
+  forecastLocked?: boolean;
   notes: string[];
 }
 
 const fmtDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" });
 
-export function buyerFlowView(f: FlowFacts): BuyerFlowView {
+const depositsLabel = (n: number) => (n === 0 ? "aucun dépôt" : n === 1 ? "1 dépôt" : n < MIN_DEPOSITS_FOR_VOLUME ? "moins de 4 dépôts" : `${n} dépôts`);
+
+export function buyerFlowView(f: FlowFacts, mode: ViewMode = "full"): BuyerFlowView {
   if (f.visibility === "masque") return { hidden: true, category: "Non communiqué", notes: ["Le vendeur a choisi de ne pas communiquer la régularité de cette source."] };
   const category = f.category ? CATEGORY_LABELS[f.category] : CATEGORY_LABELS.insuffisant;
   if (f.visibility === "minimal") return { hidden: false, category, notes: ["Le vendeur ne communique que la catégorie de régularité."] };
+  if (mode === "descriptive") {
+    // Sans prévision : fiabilité (catégorie), profil et passé ; ni volume prévu, ni date de prochain dépôt.
+    const d: BuyerFlowView = { hidden: false, category, deposits: depositsLabel(f.nDeposits), forecastLocked: true, notes: ["La plateforme ne voit que les dépôts faits chez nous."] };
+    if (f.profile && f.profile !== "inconnu") d.profile = PROFILE_LABELS[f.profile];
+    if (f.specStability != null) d.specStability = f.specStability >= 0.9 ? "Fiche technique stable" : "Fiche technique variable";
+    if (f.conformity != null && f.nTransactions >= MIN_TX_FOR_CONFORMITY) d.conformity = `${Math.round(f.conformity * 10) * 10} % de ventes sans litige`;
+    d.transactions = f.nTransactions >= MIN_TX_FOR_CONFORMITY ? `${f.nTransactions} ventes` : f.nTransactions > 0 ? "moins de 5 ventes" : "aucune vente encore";
+    return d;
+  }
   const notes: string[] = ["Prévisions informatives, sans engagement du vendeur.", "La plateforme ne voit que les dépôts faits chez nous."];
-  const v: BuyerFlowView = { hidden: false, category, notes };
+  const v: BuyerFlowView = { hidden: false, category, deposits: depositsLabel(f.nDeposits), notes };
   if (f.profile && f.profile !== "inconnu") v.profile = PROFILE_LABELS[f.profile];
   if (!f.insufficient && f.nDeposits >= MIN_DEPOSITS_FOR_VOLUME && f.monthlyP50Kg != null) v.volume = volumeBucket(f.monthlyP50Kg);
   else notes.push("Pas encore assez de dépôts pour donner une fourchette de volume.");

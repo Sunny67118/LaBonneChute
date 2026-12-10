@@ -16,13 +16,26 @@ export type Feature =
   | "webhooks"
   | "rse_simple"
   | "rse_complete"
-  | "zero_seller_commission";
+  | "zero_seller_commission"
+  | "forecast";
 
 const MATRIX: Record<PlanCode, Feature[]> = {
   essentiel: ["entry_photo", "rse_simple"],
   volume: ["entry_photo", "entry_excel", "rse_simple", "rse_complete", "zero_seller_commission"],
-  connecte: ["entry_photo", "entry_excel", "entry_api", "webhooks", "rse_simple", "rse_complete", "zero_seller_commission"],
+  connecte: ["entry_photo", "entry_excel", "entry_api", "webhooks", "rse_simple", "rse_complete", "zero_seller_commission", "forecast"],
 };
+
+/**
+ * Prévisions d'approvisionnement (complément n° 4, N1) : les formules qui y ont droit sont une DONNÉE de la grille
+ * tarifaire (`settings.forecast_plans`, modifiable par l'admin) ; à défaut, la matrice ci-dessus (Connecté).
+ */
+const forecastPlansOf = (grid?: Pick<PricingGrid, "forecastPlans"> | null): PlanCode[] =>
+  grid?.forecastPlans ?? (Object.keys(MATRIX) as PlanCode[]).filter((p) => MATRIX[p].includes("forecast"));
+
+function featuresOf(plan: PlanCode, grid?: Pick<PricingGrid, "forecastPlans"> | null): Feature[] {
+  const base = MATRIX[plan].filter((f) => f !== "forecast");
+  return forecastPlansOf(grid).includes(plan) ? [...base, "forecast"] : base;
+}
 
 export const PLAN_RANK: Record<PlanCode, number> = { essentiel: 0, volume: 1, connecte: 2 };
 export const PLAN_LABELS: Record<PlanCode, string> = { essentiel: "Essentiel", volume: "Volume", connecte: "Connecté" };
@@ -46,6 +59,8 @@ export interface PricingGrid {
   buyerFeeRate: number;
   paymentFeeRate: number;
   sellerCommissionRates: Record<PlanCode, number>;
+  /** Formules ayant accès aux prévisions (réglage `forecast_plans`) */
+  forecastPlans?: PlanCode[];
 }
 
 export interface Entitlements {
@@ -58,6 +73,10 @@ export interface Entitlements {
   canExcelImport: boolean;
   canApiErp: boolean;
   canUseWebhooks: boolean;
+  /** Prévisions d'approvisionnement, outil « Mon besoin » complet, alertes prédictives (Connecté) */
+  canForecast: boolean;
+  /** Horizon de prévision accessible (0 = aucune prévision) */
+  forecastHorizonWeeks: number;
   rseLevel: "simple" | "complet";
   /** Commission vendeur (ex. 0.06 Essentiel, 0 Volume/Connecté) */
   sellerCommissionRate: number;
@@ -101,7 +120,7 @@ export function effectivePlan(org: OrgEntitlementInput, now: Date = new Date()):
 
 export function resolveEntitlements(org: OrgEntitlementInput, grid: PricingGrid, now: Date = new Date()): Entitlements {
   const plan = effectivePlan(org, now);
-  const f = MATRIX[plan];
+  const f = featuresOf(plan, grid);
   const t = now.getTime();
   const iso = (d: DateLike) => (d == null ? null : new Date(d).toISOString());
   const pendingActive = org.pending_plan && (time(org.pending_plan_effective_at) ?? Infinity) > t;
@@ -113,6 +132,8 @@ export function resolveEntitlements(org: OrgEntitlementInput, grid: PricingGrid,
     canExcelImport: f.includes("entry_excel"),
     canApiErp: f.includes("entry_api"),
     canUseWebhooks: f.includes("webhooks"),
+    canForecast: f.includes("forecast"),
+    forecastHorizonWeeks: f.includes("forecast") ? 12 : 0,
     rseLevel: f.includes("rse_complete") || org.rse_option ? "complet" : "simple",
     sellerCommissionRate: grid.sellerCommissionRates[plan] ?? grid.sellerCommissionRates.essentiel,
     buyerFeeRate: grid.buyerFeeRate,
@@ -137,12 +158,13 @@ export function rseLevel(org: OrgEntitlementInput, now: Date = new Date()): "sim
 }
 
 /** Droits perdus en passant de `from` à `to` (affichés AVANT de confirmer une descente). */
-export function lostFeatures(from: PlanCode, to: PlanCode): Feature[] {
-  return MATRIX[from].filter((f) => !MATRIX[to].includes(f));
+export function lostFeatures(from: PlanCode, to: PlanCode, grid?: Pick<PricingGrid, "forecastPlans"> | null): Feature[] {
+  const to_ = featuresOf(to, grid);
+  return featuresOf(from, grid).filter((f) => !to_.includes(f));
 }
 
-export function planFeatures(plan: PlanCode): Feature[] {
-  return [...MATRIX[plan]];
+export function planFeatures(plan: PlanCode, grid?: Pick<PricingGrid, "forecastPlans"> | null): Feature[] {
+  return featuresOf(plan, grid);
 }
 
 export const PLAN_FEATURE_LABELS: Record<Feature, string> = {
@@ -153,4 +175,5 @@ export const PLAN_FEATURE_LABELS: Record<Feature, string> = {
   rse_simple: "Certificat RSE simple (tonnes réutilisées)",
   rse_complete: "Certificat RSE complet (tonnes, CO2, rapport appels d'offres)",
   zero_seller_commission: "Commission vendeur 0 %",
+  forecast: "Prévisions d'approvisionnement et suivi des sources (IA)",
 };

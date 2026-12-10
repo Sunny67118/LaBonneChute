@@ -1,5 +1,5 @@
 import "server-only";
-import { assignLotToFlow, refreshFlowNow } from "./flows";
+import { assignLotToFlow, notifyFollowers, refreshFlowNow } from "./flows";
 import { attachPhotos, countLotPhotos, dropUnconfirmedPhotos, uploadPhoto, MAX_PHOTOS, MIN_PHOTOS } from "./photos";
 import { PhotoError } from "./images";
 import type { SeedPhoto } from "./seed-photos";
@@ -286,7 +286,11 @@ export async function publishLot(lotId: string, q?: Queryable, opts: { enforce?:
   await alertBuyers(updated, db).catch((e) => log.error("matching.alert_failed", { lotId, error: String(e) }));
   // Flux récurrent (chantier L1) : rattachement automatique, corrigeable par le vendeur ; prévision rafraîchie.
   await assignLotToFlow(lotId, db)
-    .then((flowId) => (flowId ? refreshFlowNow(flowId, db) : undefined))
+    .then(async (flowId) => {
+      if (!flowId) return;
+      await refreshFlowNow(flowId, db);
+      await notifyFollowers(flowId, lotId, db);
+    })
     .catch((e) => log.error("flows.assign_failed", { lotId, error: String(e).slice(0, 200) }));
   return updated;
 }

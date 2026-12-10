@@ -10,6 +10,7 @@ import { billingPortalUrl, cancelPendingDowngrade, changePlan, connectOnboarding
 import { PLAN_LABELS } from "@/lib/entitlements";
 import { revalidatePath } from "next/cache";
 import { createApiKey, revokeApiKey } from "@/server/api-keys";
+import { chargeConnectorSetupIfDue } from "@/server/billing";
 import { generateImpactCertificate } from "@/server/impact-service";
 import { getNumber } from "@/server/settings";
 import { randomToken } from "@/server/crypto";
@@ -194,9 +195,11 @@ export async function createApiKeyAction(fd: FormData) {
     if (!(await getEntitlements(ctx.org)).canApiErp) throw new BusinessError("L'API est incluse dans la formule Connecté.");
     const key = await createApiKey(ctx.org.id, str(fd, "name") || "Clé API");
     await audit("api_key.create", { userId: ctx.user.id, orgId: ctx.org.id });
+    // Activation effective du connecteur : frais d'installation facturés une seule fois (N1, À VALIDER).
+    const setup = await chargeConnectorSetupIfDue(ctx.org.id, ctx.user.id);
     // La clé n'est montrée qu'une fois (cookie flash de courte durée, httpOnly).
     (await cookies()).set("lbc_new_key", key, { httpOnly: true, maxAge: 60, path: "/app/vendre", sameSite: "strict" });
-    return withOk(backTo(fd), "Clé créée : copiez-la maintenant, elle ne sera plus affichée.");
+    return withOk(backTo(fd), `Clé créée : copiez-la maintenant, elle ne sera plus affichée.${setup.charged ? ` Frais d'installation du connecteur (${(setup.cents / 100).toLocaleString("fr-FR")} €) ${setup.simulated ? "enregistrés (paiement simulé)" : "ajoutés à votre prochaine facture"}.` : ""}`);
   });
 }
 

@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS = {
   vat_rate: { value: 0.2, description: "Taux de TVA appliqué aux factures La Bonne Chute" },
   transport_factor_kgco2e_per_tkm: { value: null, description: "Facteur d'émission transport (kgCO2e / t·km) — À VALIDER (ADEME)" },
   rse_option_monthly_cents: { value: 3900, description: "Option certificat RSE complet seul (Essentiel), €/mois en centimes" },
+  forecast_plans: { value: ["connecte"], description: "Formules ayant accès aux prévisions d'approvisionnement (liste de codes de formule) — À VALIDER" },
+  connector_setup_fee_at_activation: { value: true, description: "Frais d'installation Connecté facturés à l'activation effective du connecteur (première clé API), pas à la souscription — À VALIDER" },
   feature_flow_ml: { value: true, description: "Radar d'approvisionnement : prévision ML activée (sinon statistiques seules). La variable FEATURE_FLOW_ML=off la coupe aussi." },
   ml_min_weeks: { value: 12, description: "Prévision ML : semaines d'historique minimum par flux" },
   ml_min_deposits: { value: 6, description: "Prévision ML : nombre de dépôts minimum par flux" },

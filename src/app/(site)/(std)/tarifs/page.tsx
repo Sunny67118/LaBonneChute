@@ -9,7 +9,7 @@ export const metadata = { title: "Tarifs" };
 const FEATURES: Record<string, Feature[]> = {
   essentiel: ["entry_photo", "rse_simple"],
   volume: ["entry_photo", "entry_excel", "rse_complete", "zero_seller_commission"],
-  connecte: ["entry_photo", "entry_excel", "entry_api", "webhooks", "rse_complete", "zero_seller_commission"],
+  connecte: ["entry_photo", "entry_excel", "entry_api", "webhooks", "forecast", "rse_complete", "zero_seller_commission"],
 };
 
 export default async function Page() {
@@ -26,7 +26,7 @@ export default async function Page() {
             <h2 className="text-xl font-bold">{p.label}</h2>
             <p className="text-sm text-muted">Porte d&apos;entrée : {p.entry_door}</p>
             <p className="mt-3 text-3xl font-extrabold">{eur(p.monthly_price_cents, { decimals: false })}<span className="text-base font-normal text-muted">/mois</span></p>
-            {Number(p.setup_fee_cents) > 0 && <p className="text-sm">+ {eur(p.setup_fee_cents, { decimals: false })} d&apos;installation (une fois)</p>}
+            {Number(p.setup_fee_cents) > 0 && <p className="text-sm">+ {eur(p.setup_fee_cents, { decimals: false })} d&apos;installation (une fois, facturés seulement à l&apos;activation du connecteur ERP)</p>}
             <p className="mt-2 font-semibold">Commission vendeur : {Math.round(Number(p.seller_commission_rate) * 100)} %</p>
             <ul className="mt-3 list-disc pl-5 text-sm">
               {FEATURES[p.code].map((f) => <li key={f}>{PLAN_FEATURE_LABELS[f]}</li>)}

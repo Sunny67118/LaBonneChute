@@ -29,6 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       canSell={ctx.org.can_sell}
       canBuy={ctx.org.can_buy}
       plan={ent.plan}
+      canForecast={ent.canForecast}
       isAdmin={ctx.user.is_admin}
       unread={notif?.n ?? 0}
       unreadMessages={msg?.n ?? 0}

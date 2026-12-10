@@ -9,6 +9,7 @@ import { VISIBILITY_LABELS, type Visibility } from "@/lib/forecast/privacy";
 import { fmtQty } from "@/lib/forecast/coverage";
 import { weight } from "@/lib/format";
 import { updateFlowAction } from "@/app/actions/flows";
+import { ForecastLocked } from "@/components/supply/forecast-locked";
 
 export const metadata = { title: "Flux" };
 
@@ -35,6 +36,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <Card className="flex flex-col gap-3">
           <h2 className="font-display text-lg font-semibold">Dépôts et prévision</h2>
           {history.length || fc?.weekly.length ? <FlowChart history={history} forecast={fc?.weekly ?? []} /> : <p className="text-sm text-text-2">Aucun dépôt encore.</p>}
+          {d.forecastLocked && <ForecastLocked compact canChange={ctx.role === "owner"} title="Votre prochain dépôt probable" />}
           {fc?.insufficient && <p className="text-sm text-text-2">Données insuffisantes pour une prévision : encore quelques dépôts.</p>}
           {fc?.next_deposit && <p className="text-sm">Prochain dépôt attendu vers le <strong>{new Date(fc.next_deposit.expected).toLocaleDateString("fr-FR")}</strong> (entre le {new Date(fc.next_deposit.from).toLocaleDateString("fr-FR")} et le {new Date(fc.next_deposit.to).toLocaleDateString("fr-FR")}).</p>}
           {fc && fc.anomalies.length > 0 && <ul className="text-sm text-warning">{fc.anomalies.map((a) => <li key={a.kind}>{a.message}</li>)}</ul>}

@@ -5,6 +5,8 @@ import { notify } from "./notify";
 import { log } from "./log";
 import { assignLotToFlow, computeObservations, forecastOne, latestForecasts, loadObservations, mlEnabled, saveForecast, type FlowRow, type ForecastContext } from "./flows";
 import { computeCoverage, saveCoverageRun, type NeedRow } from "./supply";
+import { forecastOrgIds } from "./forecast-access";
+import { statsForecast } from "@/lib/forecast/engine";
 import { backtest, metrics, perFlowChoice, type Method } from "@/lib/forecast/backtest";
 import { MIN_HISTORY, trainMl, type FlowSeries, type MlModel } from "@/lib/forecast/ml";
 import { fillWeeks, isoDay, weekStart } from "@/lib/forecast/stats";
@@ -172,10 +174,24 @@ export async function forecastAll(now: Date, q: Queryable): Promise<{ flows: num
     statsMinDeposits: Number(s.flow_min_deposits),
   };
   const flows = await q.query<FlowRow>("select * from supply_flows where status <> 'archive'");
-  const out = { flows: 0, ml: 0, insufficient: 0 };
+  // Économie de calcul (N1) : prévision complète seulement pour les flux utiles à au moins une organisation
+  // ayant droit (propriétaire, besoin qui le rattache, ou suivi) ; sinon score et catégorie seulement.
+  const entitled = await forecastOrgIds(q, now);
+  const useful = new Set(
+    (
+      await q.query<{ id: string }>(
+        `select f.id from supply_flows f where f.organization_id = any($1::uuid[])
+         union select l.flow_id from need_flow_links l join supply_needs n on n.id = l.need_id where n.organization_id = any($1::uuid[])
+         union select flow_id from flow_follows where organization_id = any($1::uuid[])`,
+        [[...entitled]],
+      )
+    ).map((r) => r.id),
+  );
+  const out = { flows: 0, ml: 0, insufficient: 0, descriptive: 0 };
   for (const f of flows) {
     const obs = await loadObservations(f.id, q);
-    const fc = forecastOne(f, obs, ctx);
+    const fc = useful.has(f.id) ? forecastOne(f, obs, ctx) : statsForecast({ id: f.id, material: f.material, observations: obs, declared: f.declared, now }, { minDeposits: ctx.statsMinDeposits, describeOnly: true });
+    if (fc.descriptive) out.descriptive++;
     await saveForecast(f.id, fc, ctx.choice[f.id] ?? null, q);
     out.flows++;
     if (fc.level === "ml") out.ml++;
@@ -197,7 +213,9 @@ export async function supplyAlerts(now: Date, q: Queryable): Promise<number> {
   const s = await getSettings(q);
   const wk = isoDay(weekStart(now));
   let sent = 0;
-  const needs = await q.query<NeedRow>("select * from supply_needs where active");
+  // Alertes prédictives : organisations ayant droit uniquement (suspendues sinon, reprises à la remontée).
+  const entitled = await forecastOrgIds(q, now);
+  const needs = (await q.query<NeedRow>("select * from supply_needs where active")).filter((n) => entitled.has(n.organization_id));
   // Abonnés d'un flux : besoins qui le rattachent + organisations qui le suivent.
   const watchers = await q.query<{ flow_id: string; org: string; need_id: string | null; alerts: NeedRow["alerts"] | null; label: string }>(
     `select l.flow_id, n.organization_id org, n.id need_id, n.alerts, f.label from need_flow_links l join supply_needs n on n.id = l.need_id join supply_flows f on f.id = l.flow_id where n.active
@@ -216,7 +234,7 @@ export async function supplyAlerts(now: Date, q: Queryable): Promise<number> {
   );
   for (const w of watchers) {
     const f = fc.get(w.flow_id);
-    if (!f) continue;
+    if (!f || !entitled.has(w.org)) continue;
     const link = w.need_id ? `/app/acheter/approvisionnement/${w.need_id}` : `/app/acheter/sources/${w.flow_id}`;
     if ((w.alerts?.missing ?? true) && f.anomalies.some((a) => a.kind === "depot_manquant") && (await once(`missing|${w.flow_id}|${w.org}|${wk}`, q))) {
       await notify(w.org, { kind: "supply.missing", title: `Dépôt attendu non arrivé : ${w.label}`, body: "Le dépôt habituel de cette source n'a pas eu lieu. Vérifiez votre couverture.", link, scope: "buy" }, q);
@@ -295,7 +313,8 @@ export async function runFlowJobs(opts: { now?: Date; train?: "auto" | "force" |
       }
     }
     report.forecasts = await forecastAll(now, db);
-    const needs = await db.query<NeedRow>("select * from supply_needs where active");
+    const entitled = await forecastOrgIds(db, now);
+    const needs = (await db.query<NeedRow>("select * from supply_needs where active")).filter((n) => entitled.has(n.organization_id));
     for (const n of needs) await saveCoverageRun(n.id, await computeCoverage(n, null, db, now), db);
     report.coverage = needs.length;
     report.alerts = await supplyAlerts(now, db);

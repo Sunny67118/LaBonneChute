@@ -16,6 +16,7 @@ export async function getPricingGrid(q?: Queryable): Promise<PricingGrid> {
     buyerFeeRate: Number(s.buyer_fee_rate),
     paymentFeeRate: Number(s.payment_fee_rate),
     sellerCommissionRates: { essentiel: rate("essentiel"), volume: rate("volume"), connecte: rate("connecte") },
+    forecastPlans: Array.isArray(s.forecast_plans) ? (s.forecast_plans as PlanCode[]).filter((x) => ["essentiel", "volume", "connecte"].includes(x)) : undefined,
   };
 }
 

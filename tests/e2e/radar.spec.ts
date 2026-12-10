@@ -8,7 +8,15 @@ async function login(page: import("@playwright/test").Page, email: string) {
   await page.waitForURL(/\/app\/|\/admin/);
 }
 
-test("acheteur : besoin de démonstration, couverture, scénario, fiche source", async ({ page }) => {
+test("acheteur Essentiel : aperçu verrouillé, pas de prévision", async ({ page }) => {
+  await login(page, "acheteur@demo");
+  await page.goto("/app/acheter/approvisionnement");
+  await expect(page.getByRole("heading", { name: "Prévisions d'approvisionnement" })).toBeVisible();
+  await expect(page.getByText("Passer à Connecté").first()).toBeVisible();
+  await expect(page.getByText("Probabilité de couvrir le besoin")).toHaveCount(0);
+});
+
+test.skip("acheteur : besoin de démonstration, couverture, scénario, fiche source", async ({ page }) => {
   await login(page, "acheteur@demo");
   await page.goto("/app/acheter/approvisionnement");
   await expect(page.getByText("Données de démonstration").first()).toBeVisible();

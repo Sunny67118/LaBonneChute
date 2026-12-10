@@ -4,7 +4,7 @@ import { getDb } from "./db";
 import { cancelPendingTransaction, markPaid } from "./transactions";
 import { audit } from "./notify";
 import { getPlans } from "./settings";
-import { bumpEntitlements, markSubscriptionPaid, markSubscriptionPastDue } from "./billing";
+import { bumpEntitlements, markSubscriptionPaid, markSubscriptionPastDue, setupAtActivation } from "./billing";
 import type { PlanCode } from "@/lib/pricing";
 
 /**
@@ -70,8 +70,8 @@ async function syncSubscription(sub: Stripe.Subscription, deleted: boolean) {
        subscription_trial_ends_at = $6, trial_used = trial_used or $3 = 'trialing',
        pending_plan = case when $7 then 'essentiel' when pending_plan = 'essentiel' then null else pending_plan end,
        pending_plan_effective_at = case when $7 then $5 when pending_plan = 'essentiel' then null else pending_plan_effective_at end,
-       connector_setup_paid = connector_setup_paid or $2 = 'connecte', updated_at = now() where id = $1`,
-    [orgId, plan, status, sub.id, periodEnd, sub.trial_end ? new Date(sub.trial_end * 1000) : null, sub.cancel_at_period_end],
+       connector_setup_paid = connector_setup_paid or ($2 = 'connecte' and not $8), updated_at = now() where id = $1`,
+    [orgId, plan, status, sub.id, periodEnd, sub.trial_end ? new Date(sub.trial_end * 1000) : null, sub.cancel_at_period_end, await setupAtActivation()],
   );
   if (status === "past_due") await markSubscriptionPastDue(orgId);
   if (before?.plan !== plan) await audit("subscription.change", { orgId, details: { from: before?.plan, to: plan, plan, source: "stripe", status } });

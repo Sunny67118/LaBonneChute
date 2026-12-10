@@ -116,7 +116,7 @@ export function openapiSpec(baseUrl: string, defs: FieldDef[] = []) {
     openapi: "3.1.0",
     info: {
       title: "API La Bonne Chute",
-      version: "1.2.0",
+      version: "1.3.0",
       description:
         "API REST pour déclarer vos chutes depuis votre ERP/MES (formule Connecté). Authentification : `Authorization: Bearer <clé API>` (Paramètres → API & webhooks). Limite : 300 requêtes/minute. Montants en centimes d'euro, poids en kg.\n\nWebhooks sortants : `lot.sold`, `payment.released`, signés par l'en-tête `X-LBC-Signature: t=<unix>,v1=<hex>` où v1 = HMAC-SHA256(secret, `${t}.${corps}`).",
     },
@@ -199,10 +199,11 @@ export function openapiSpec(baseUrl: string, defs: FieldDef[] = []) {
       "/transactions": { get: { summary: "Lister mes ventes", responses: { "200": { description: "Liste" } } } },
       "/flows": {
         get: {
-          summary: "Lister mes flux récurrents et leurs prévisions",
+          summary: "Lister mes sources régulières (flux) et, avec Connecté, leurs prévisions",
           description:
-            "Flux de l'organisation (regroupement automatique des lots par matière, désignation et classe d'épaisseur) : score de régularité sur 100, catégorie, profil, fenêtre du prochain dépôt et prévision hebdomadaire sur 12 semaines (P10, P50, P90 en kg). Prévisions informatives ; `insufficient: true` quand l'historique ne permet pas de chiffrer. Les flux `demo: true` sont des données de démonstration.",
-          responses: { "200": { description: "Liste des flux" }, "401": { description: "Clé invalide" } },
+            "Sources régulières de l'organisation (regroupement des lots par matière, désignation et classe d'épaisseur) : fiabilité sur 100, catégorie, profil, nombre de dépôts. Avec un droit aux prévisions (formule Connecté) : fenêtre du prochain dépôt et prévision hebdomadaire sur 12 semaines (cas prudent P10, probable P50, favorable P90, en kg). Sans ce droit, `forecast` vaut null ; `?forecast=1` renvoie alors 403 `forecast_not_in_plan`. Prévisions informatives ; les flux `demo: true` sont des données de démonstration.",
+          parameters: [{ name: "forecast", in: "query", required: false, schema: { type: "string", enum: ["1"] }, description: "Exiger les prévisions (403 si la formule ne les inclut pas)" }],
+          responses: { "200": { description: "Liste des flux" }, "401": { description: "Clé invalide" }, "403": { description: "forecast_not_in_plan : prévisions incluses dans Connecté" } },
         },
       },
     },

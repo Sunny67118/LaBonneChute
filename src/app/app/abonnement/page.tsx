@@ -10,7 +10,7 @@ import { Alert, Badge, Button, Card, Flash, PageHeader, Section } from "@/compon
 import { Bars } from "@/components/charts";
 import { ThresholdSimulator } from "@/components/threshold-simulator";
 import { dateFr, eur } from "@/lib/format";
-import { PLAN_LABELS, PLAN_RANK } from "@/lib/entitlements";
+import { PLAN_LABELS, PLAN_RANK, planFeatures } from "@/lib/entitlements";
 import { getEntitlements } from "@/server/entitlements";
 import { downgradeImpact, frDate } from "@/server/billing";
 import { PlanChangeButton } from "@/components/billing/plan-change-button";
@@ -61,8 +61,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const features: { label: string; get: (p: (typeof plans)[number]) => React.ReactNode }[] = [
     { label: "Abonnement", get: (p) => (Number(p.monthly_price_cents) > 0 ? `${eur(p.monthly_price_cents, { decimals: false })}/mois` : "0 €") },
     { label: "Commission vendeur", get: (p) => `${Math.round(Number(p.seller_commission_rate) * 100)} %` },
-    { label: "Frais d'installation", get: (p) => (Number(p.setup_fee_cents) > 0 ? eur(p.setup_fee_cents, { decimals: false }) : <Minus aria-label="aucun" className="h-4 w-4 text-text-3" />) },
+    { label: "Frais d'installation", get: (p) => (Number(p.setup_fee_cents) > 0 ? `${eur(p.setup_fee_cents, { decimals: false })} à l'activation du connecteur ERP` : <Minus aria-label="aucun" className="h-4 w-4 text-text-3" />) },
     { label: "Certificat d'impact", get: (p) => (p.rse_level === "complet" ? "Complet (CO2, PDF appels d'offres)" : "Simple (tonnes)") },
+    { label: "Prévisions d'approvisionnement et suivi des sources (IA)", get: (p) => (p.code === "connecte" ? <Check aria-label="inclus" className="h-4 w-4 text-success" /> : <Minus aria-label="non inclus" className="h-4 w-4 text-text-3" />) },
     { label: "Documents et registre automatiques", get: () => <Check aria-label="inclus" className="h-4 w-4 text-success" /> },
   ];
 
@@ -88,6 +89,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
             <span className="flex-1">
               <strong>Vous gardez {PLAN_LABELS[eff]} jusqu&apos;au {frDate(ent.pendingPlanEffectiveAt!)}.</strong> Ensuite : formule {PLAN_LABELS[ent.pendingPlan]}
               {downgradeImpact(eff, ent.pendingPlan).length > 0 && <> ({downgradeImpact(eff, ent.pendingPlan).join(", ")} suspendus)</>}.
+              {ent.canForecast && !planFeatures(ent.pendingPlan).includes("forecast") && (
+                <> Vous perdrez l&apos;accès aux prévisions le {new Date(ent.pendingPlanEffectiveAt!).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })} ; vos besoins et sources suivies sont conservés.</>
+              )}
             </span>
             <form action={cancelDowngradeAction}><Button variant="secondary">Annuler ce changement</Button></form>
           </div>

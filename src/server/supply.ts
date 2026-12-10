@@ -3,7 +3,8 @@ import { z } from "zod";
 import { getDb, type Queryable } from "./db";
 import { getSettings } from "./settings";
 import { audit } from "./notify";
-import { compatibleFlows, latestForecasts, viewOf, type FlowRow, type ForecastRow } from "./flows";
+import { compatibleFlows, ensurePredictions, viewOf, type FlowRow, type ForecastRow } from "./flows";
+import { canForecast, requireForecast } from "./forecast-access";
 import { UserError } from "@/lib/errors";
 import type { RequirementCriteria } from "@/lib/specs";
 import { MIN_DEPOSITS_FOR_VOLUME } from "@/lib/forecast/privacy";
@@ -55,6 +56,7 @@ export interface NeedRow {
 
 export async function saveNeed(orgId: string, input: NeedInput, id?: string, userId?: string): Promise<string> {
   const db = await getDb();
+  await requireForecast(orgId, db);
   if (input.requirement_id) {
     const r = await db.one<{ material: string }>("select material from buyer_requirements where id = $1 and organization_id = $2", [input.requirement_id, orgId]);
     if (!r) throw new UserError("Cahier des charges introuvable.");
@@ -96,6 +98,7 @@ export async function getNeed(orgId: string, id: string, q?: Queryable): Promise
 
 export async function linkFlow(orgId: string, needId: string, flowId: string, on: boolean) {
   const db = await getDb();
+  await requireForecast(orgId, db);
   const need = await getNeed(orgId, needId, db);
   if (!need) throw new UserError("Besoin introuvable.");
   if (!on) {
@@ -193,14 +196,15 @@ export async function computeCoverage(need: NeedRow, scenario: Scenario | null =
   const db = q ?? (await getDb());
   const s = await getSettings(db);
   const flows = await linkedFlows(need, db);
-  const fc = await latestForecasts(flows.map((f) => f.id), db);
+  // Appelé uniquement pour une organisation ayant droit (contrôle dans les appelants) : calcul à la demande si besoin.
+  const fc = await ensurePredictions(flows.map((f) => f.id), db);
   const cap = await capturableShare(need, flows.map((f) => f.id), db);
   const usable: CoverageFlow[] = [];
   const excluded: string[] = [];
   const shown = new Set<string>();
   const sources: LinkedSource[] = flows.map((f) => {
     const r = fc.get(f.id);
-    const v = viewOf(f, r);
+    const v = viewOf(f, r, "full");
     const cum = r?.reliability?.cumulative;
     if (r && !r.insufficient && cum?.length) {
       usable.push({ id: f.id, label: f.label, cumulative: cum.slice(0, COVERAGE_HORIZON), share: cap.share });
@@ -308,13 +312,16 @@ export async function listNeeds(orgId: string) {
      from supply_needs n left join buyer_requirements r on r.id = n.requirement_id where n.organization_id = $1 order by n.created_at`,
     [orgId],
   );
-  const cov = await latestCoverage(needs.map((n) => n.id), db);
-  return needs.map((n) => ({ ...n, coverage: cov.get(n.id) ?? null }));
+  // Sans droit aux prévisions : les besoins sont conservés et listés, mais aucune couverture n'est renvoyée.
+  const allowed = await canForecast(orgId, db);
+  const cov = allowed ? await latestCoverage(needs.map((n) => n.id), db) : new Map<string, SafeCoverage>();
+  return needs.map((n) => ({ ...n, coverage: cov.get(n.id) ?? null, locked: !allowed }));
 }
 
 /** Détail d'un besoin pour son propriétaire : couverture (enregistrée ou recalculée), sources compatibles non suivies. */
 export async function needDetail(orgId: string, id: string) {
   const db = await getDb();
+  await requireForecast(orgId, db);
   const need = await getNeed(orgId, id, db);
   if (!need) return null;
   let coverage = (await latestCoverage([id], db)).get(id) ?? null;
@@ -325,7 +332,7 @@ export async function needDetail(orgId: string, id: string) {
   }
   const criteria = need.requirement_id ? (await db.one<{ criteria: RequirementCriteria }>("select criteria from buyer_requirements where id = $1", [need.requirement_id]))?.criteria ?? null : null;
   const linked = new Set(coverage!.sources.map((s) => s.id));
-  const candidates = (await compatibleFlows(orgId, { material: need.material, radiusKm: need.radius_km, criteria, limit: 30 }, db)).filter((f) => !linked.has(f.id) && f.verdict !== "non_conforme");
+  const candidates = (await compatibleFlows(orgId, { material: need.material, radiusKm: need.radius_km, criteria, limit: 30, mode: "full" }, db)).filter((f) => !linked.has(f.id) && f.verdict !== "non_conforme");
   return { need, coverage: coverage!, candidates };
 }
 
@@ -340,13 +347,14 @@ export const ScenarioSchema = z.object({
 export async function scenarioCoverage(orgId: string, needId: string, raw: unknown): Promise<SafeCoverage> {
   const sc = ScenarioSchema.parse(raw);
   const db = await getDb();
+  await requireForecast(orgId, db);
   const need = await getNeed(orgId, needId, db);
   if (!need) throw new UserError("Besoin introuvable.");
   const scenario: Scenario = { removeFlowIds: sc.removeFlowIds, needFactor: sc.needFactor, shareOverride: sc.shareOverride };
   if (sc.addFlowIds?.length) {
     const ok = new Set((await compatibleFlows(orgId, { material: need.material, radiusKm: need.radius_km, limit: 200 }, db)).map((f) => f.id));
     const ids = sc.addFlowIds.filter((x) => ok.has(x));
-    const fc = await latestForecasts(ids, db);
+    const fc = await ensurePredictions(ids, db);
     const cap = await capturableShare(need, [], db);
     const labels = new Map((await db.query<{ id: string; label: string }>("select id, label from supply_flows where id = any($1::uuid[])", [ids])).map((r) => [r.id, r.label]));
     scenario.addFlows = ids
