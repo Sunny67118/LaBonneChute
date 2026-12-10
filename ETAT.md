@@ -2,6 +2,14 @@
 
 > **Rappel sécurité :** le dépôt GitHub `Sunny67118/LaBonneChute` est **PUBLIC** (vérifié le 9 décembre 2026). La consigne demande un dépôt **privé**. Le propriétaire doit changer la visibilité et activer Secret scanning et Push protection (voir `SECURITY.md`). L'audit de l'historique est dans `docs/AUDIT-SECRETS.md` : aucun secret trouvé.
 
+## Complément n° 4 (branche `feat/fiche-matiere-et-flux`) — en cours
+Consigne : « Prompt4 - fiche matiere et suivi des flux ML.md ». Ordre : audit → K → M → L → documentation.
+- [x] **K1–K7** : moteur de fiche par définitions (migration `0014`), référentiels sourcés « À VALIDER », provenance, complétude, documents, garde-fou dangerosité, dépose en 6 étapes, modèles « Mes matières habituelles ».
+- [x] **K8** : fiche lot (onglets, PDF versionné avec QR), filtres par spécifications, comparateur (4 lots), cahiers des charges acheteur et verdict, fiche figée à la commande, litige de conformité.
+- [x] **K (portes d'entrée)** : modèle Excel par famille, import des colonnes de fiche, API v1 + OpenAPI 1.1.0 par famille ; page admin « Référentiels matières » (édition, CSV, journal).
+- [ ] **M** : remettre en vente / dupliquer / programmer.
+- [ ] **L** : flux récurrents, statistiques, couverture, modèle ML, `/ml`, docs ML.
+
 ## Complément n° 2 (branche `feat/ameliorations-2`) — terminé, à fusionner dans `main`
 Ordre suivi (§ J) : I1 → C0 → I2/I3 → C → D → F+A → H → G → E → B. Un commit par chantier, poussé.
 - [x] **I1** : audit des secrets (historique propre), `.gitignore` strict, hook pre-commit et CI (gitleaks, `npm audit`, scan du bundle client, `test:security`), CodeQL, Dependabot, `DEMO_MODE` (activé par défaut), `npm run create-admin`, `SECURITY.md`.

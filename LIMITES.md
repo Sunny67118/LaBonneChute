@@ -72,3 +72,11 @@ Elles sont visibles dans l'application et signalées comme telles.
 - Le lexique d'usages (`src/lib/search-lexicon.ts`) est écrit à la main : il couvre les matières et nuances du catalogue de démo, à compléter avec les vraies annonces.
 - Classement en mémoire : adapté à quelques milliers de lots ; au-delà, passer à pgvector.
 
+
+## 8. Fiche technique matière (chantier K)
+- **Responsabilité du vendeur** : la fiche est déclarative ; la plateforme vérifie la cohérence (bornes, composition vs nuance, poids vs volume × densité) mais ne contrôle pas la matière. Les mentions « valeur normative, non mesurée » et « estimé par l'IA — à confirmer » le rappellent à l'acheteur.
+- **Référentiels à valider** : toutes les définitions, nuances, plages plausibles et questions de dangerosité sont « À VALIDER » (métallurgiste, menuisier, plasturgiste, juriste déchets). Seules 4 nuances ont une composition sourcée.
+- Le cache des référentiels (30 s) est par instance : sur Vercel, une modification admin peut mettre jusqu'à 30 s à apparaître partout.
+- Les certificats en PDF ne sont pas lus automatiquement (images seulement) ; la confirmation d'un certificat repose sur le vendeur, pas sur un contrôle de la plateforme.
+- Le verdict de compatibilité est calculé sur les 500 lots les plus récents d'une matière ; au-delà, passer à un calcul SQL.
+- Prix par nuance non implémenté (voir DECISIONS).

@@ -138,3 +138,22 @@ describe("Import Excel et API : mêmes règles que le formulaire", () => {
     expect(spec.components.schemas.Specs_bois.properties).toHaveProperty("humidite");
   });
 });
+
+describe("Référentiels matières (admin)", () => {
+  it("modification validée et journalisée ; export CSV réimportable ; import invalide = tout ou rien", async () => {
+    const { upsertRef, exportRefCsv, importRefCsv } = await import("@/server/spec-admin");
+    await upsertRef("plausibility_ranges", { family: "aluminium", key: "humidite", min: "0", max: "5", unit: "%", message: "Test", source: "", status: "a_valider" }, undefined, db);
+    const log = await db.one<{ n: number }>("select count(*)::int n from audit_log where action like 'specref.%' and target_id = 'aluminium/humidite'");
+    expect(log!.n).toBeGreaterThanOrEqual(1);
+    await expect(upsertRef("plausibility_ranges", { family: "aluminium", key: "humidite", min: "9", max: "1" }, undefined, db)).rejects.toThrow(/Minimum/);
+    await expect(upsertRef("reference_grades", { family: "acier", designation: "X", composition: '{"carbone":{"max":1}}' }, undefined, db)).rejects.toThrow();
+    const csv = await exportRefCsv("reference_grades");
+    const before = await db.one<{ n: number }>("select count(*)::int n from reference_grades");
+    const r = await importRefCsv("reference_grades", Buffer.from(csv), undefined);
+    expect(r.errors).toEqual([]);
+    expect(r.count).toBe(before!.n);
+    const bad = await importRefCsv("reference_grades", Buffer.from("family;designation\nmetal_inconnu;Z1\n"), undefined);
+    expect(bad.count).toBe(0);
+    expect(bad.errors[0]).toMatch(/Ligne 2/);
+  });
+});
