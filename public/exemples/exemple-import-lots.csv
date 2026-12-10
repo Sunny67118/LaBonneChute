@@ -1,0 +1,4 @@
+matiere,forme,etat,poids_kg,prix_eur_t,conditionnement,description,reference_externe,qualification,photos,non_dangereux
+acier,tôle,chute propre,850,380,Palette filmée,"Exemple fictif : chutes de tôle S235, épaisseurs 3 à 8 mm",EXEMPLE-001,à confirmer,,oui
+bois,panneau,chute propre,600,150,Panneaux empilés sur palette,"Exemple fictif : contreplaqué bouleau 18 mm",EXEMPLE-002,à confirmer,,oui
+aluminium,profilé,chute propre,220,1100,Fagots,"Exemple fictif : profilés 6060, longueurs 0,5 à 2 m",EXEMPLE-003,à confirmer,,oui

@@ -7,7 +7,7 @@
 export function Logo({ compact = false, size = 32 }: { compact?: boolean; size?: number }) {
   const w = Math.round(size / 0.9362);
   return (
-    <span className="inline-flex items-center gap-2 py-0.5" aria-label="La Bonne Chute">
+    <span role="img" className="inline-flex items-center gap-2 py-0.5" aria-label="La Bonne Chute">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/brand/logo_la_bonne_chute.svg" alt="" width={w} height={size} className="brand-light" style={{ height: size, width: "auto" }} />
       {/* eslint-disable-next-line @next/next/no-img-element */}

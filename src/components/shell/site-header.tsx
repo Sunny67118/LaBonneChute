@@ -9,7 +9,8 @@ import { Logo } from "./logo";
 
 const LINKS = [
   { href: "/catalogue", label: "Catalogue" },
-  { href: "/aide", label: "Comment ça marche" },
+  { href: "/comment-ca-marche", label: "Comment ça marche" },
+  { href: "/aide", label: "Aide" },
   { href: "/tarifs", label: "Tarifs" },
 ];
 

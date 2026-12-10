@@ -6,7 +6,7 @@ import { getCtx } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { getPlans } from "@/server/settings";
 import { ButtonLink } from "@/components/ui";
-import { MaterialArt } from "@/components/material-art";
+import { HeroLoop, PillarForecast, PillarLocal, PillarPhoto } from "@/components/illustrations";
 import { CountUp } from "@/components/count-up";
 import { SavingsSimulator } from "@/components/savings-simulator";
 import { Story } from "@/components/landing/story";
@@ -91,13 +91,9 @@ export default async function Home() {
               Ou <Link href="/catalogue" className="underline hover:text-text-1">parcourir les lots disponibles</Link> sans compte.
             </p>
           </div>
-          <div className="relative hidden lg:block" aria-hidden>
-            <div className="grid grid-cols-2 gap-4">
-              {([["acier", "profilé"], ["bois", "panneau"], ["inox", "tôle"], ["plastique", "granulés"]] as const).map(([m, f], k) => (
-                <div key={m} className="rise edge overflow-hidden rounded-2xl border border-line" style={{ animationDelay: `${300 + k * 120}ms` }}>
-                  <MaterialArt material={m} form={f} seed={`hero-${m}`} className="aspect-[4/3] h-auto" />
-                </div>
-              ))}
+          <div className="relative">
+            <div className="rise edge overflow-hidden rounded-[22px] border border-line" style={{ animationDelay: "300ms" }}>
+              <HeroLoop className="h-auto w-full" title="Une chute sort d'un atelier, est photographiée, puis part en camion vers un atelier voisin qui la réemploie." />
             </div>
           </div>
         </div>
@@ -126,6 +122,26 @@ export default async function Home() {
           ))}
         </div>
         {demo && <p className="mx-auto max-w-7xl px-6 pb-4 text-xs text-text-3">Chiffres de la plateforme de démonstration (entreprises fictives).</p>}
+      </section>
+
+      {/* ——— 3 piliers ——— */}
+      <section aria-labelledby="piliers" className="mx-auto max-w-7xl px-6 py-20">
+        <h2 id="piliers" className="font-display text-3xl font-bold">Trois piliers</h2>
+        <div className="mt-8 grid gap-6 md:grid-cols-3">
+          {[
+            { Art: PillarPhoto, t: "Publier en une photo", b: "La photo suffit pour proposer la fiche, le prix et les documents. Vous vérifiez, vous publiez.", href: "/aide/tutoriels#photo" },
+            { Art: PillarLocal, t: "Acheter à côté", b: "Des chutes propres à moins de 50 km, moins chères que le neuf, enlevées directement à l'atelier.", href: "/catalogue" },
+            { Art: PillarForecast, t: "Anticiper (formule Connecté)", b: "Pour les sources régulières : savoir à l'avance si les chutes de vos voisins couvriront votre besoin.", href: "/comment-ca-marche#previsions" },
+          ].map(({ Art, t, b, href }) => (
+            <Link key={t} href={href} className="lift group flex flex-col gap-3 rounded-2xl border border-line bg-bg-2 p-4 hover:border-line-strong">
+              <Art className="h-auto w-full" />
+              <span className="font-display text-lg font-semibold">{t}</span>
+              <span className="text-sm text-text-2">{b}</span>
+              <span className="mt-auto inline-flex items-center gap-1 text-sm font-semibold text-accent">En savoir plus <ArrowRight aria-hidden className="h-4 w-4 transition-transform group-hover:translate-x-1" /></span>
+            </Link>
+          ))}
+        </div>
+        <p className="mt-6 text-sm text-text-2"><Link href="/comment-ca-marche" className="underline">Comment ça marche, en détail</Link> · <Link href="/connecteur-erp" className="underline">Connecteur ERP</Link> · <Link href="/aide/tutoriels" className="underline">Tutoriels illustrés</Link></p>
       </section>
 
       {/* ——— Histoire en 5 scènes ——— */}
@@ -220,6 +236,7 @@ export default async function Home() {
             {[
               [Warehouse, "Ni entrepôt", "Nous ne stockons rien : la matière va directement de l'atelier vendeur à l'atelier acheteur."],
               [Truck, "Ni transporteur", "Enlèvement direct, ou livraison par un transporteur partenaire au prix coûtant."],
+              [Factory, "Ni ferrailleur, ni recycleur", "Nous ne fondons ni ne trions : la matière est réemployée telle quelle, par une entreprise voisine."],
               [Landmark, "Ni banque", "Le paiement passe par un prestataire agréé (Stripe). Aucune donnée de carte ne transite par nos serveurs."],
             ].map(([Icon, t, b]) => {
               const I = Icon as typeof Warehouse;

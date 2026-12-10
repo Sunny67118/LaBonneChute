@@ -49,7 +49,8 @@ export function CountUp({ value, kind = "int", duration = 1100, className }: { v
     return () => io.disconnect();
   }, [value, duration]);
   return (
-    <span ref={ref} className={`tabular ${className ?? ""}`} aria-label={fmt(value, kind)}>
+    <span ref={ref} className={`tabular ${className ?? ""}`}>
+      <span className="sr-only">{fmt(value, kind)}</span>
       <span aria-hidden>{fmt(shown, kind)}</span>
     </span>
   );

@@ -10,7 +10,7 @@ export function SiteFooter() {
           <p className="max-w-xs text-sm text-text-2">La bourse locale des chutes industrielles en Alsace. Place de marché : ni entrepôt, ni transporteur, ni banque.</p>
           <p className="text-xs font-semibold text-accent-sell">Projet étudiant — tarifs indicatifs.</p>
         </div>
-        <FooterCol title="Produit" links={[["/catalogue", "Catalogue"], ["/aide", "Comment ça marche"], ["/tarifs", "Tarifs"], ["/design", "Design system"]]} />
+        <FooterCol title="Produit" links={[["/catalogue", "Catalogue"], ["/comment-ca-marche", "Comment ça marche"], ["/aide", "Aide"], ["/tarifs", "Tarifs"], ["/design", "Design system"]]} />
         <FooterCol title="Ressources" links={[["/api/docs", "API"], ["/statut", "État du service"], ["/legal/methodologie", "Méthodologie impact"], ["/aide", "Aide"]]} />
         <FooterCol title="Légal" links={[["/legal/cgu", "CGU/CGV"], ["/legal/confidentialite", "Confidentialité"], ["/legal/mentions-legales", "Mentions légales"], ["/securite", "Sécurité"]]} />
       </div>

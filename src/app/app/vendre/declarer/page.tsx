@@ -16,6 +16,10 @@ import { loadDeclareContext } from "@/server/spec-templates";
 import { PLAN_FEATURE_LABELS, planFeatures } from "@/lib/entitlements";
 import { eur } from "@/lib/format";
 
+import { PillarPhoto } from "@/components/illustrations";
+import { IllustratedTutorial } from "@/components/illustrations/tutorial";
+import { TUTORIALS } from "@/components/illustrations/tutorials";
+
 export const metadata = { title: "Déclarer des chutes" };
 
 type Mode = "photo" | "excel" | "api";
@@ -43,6 +47,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   // Le dernier mode choisi est mémorisé par utilisateur.
   if (asked && asked !== ctx.user.last_entry_mode) await (await getDb()).query("update users set last_entry_mode = $2 where id = $1", [ctx.user.id, asked]);
   const current = MODES.find((m) => m.key === mode)!;
+  const firstTime = !(await (await getDb()).one("select 1 from lots where seller_org_id = $1 limit 1", [ctx.org.id]));
+  const tuto = TUTORIALS[mode === "excel" ? "csv" : mode === "api" ? "erp" : "photo"];
   const target = plans.find((p) => p.code === current.plan);
 
   return (
@@ -76,6 +82,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         })}
       </nav>
       <Flash sp={sp} />
+      {firstTime && (
+        <div className="mb-5 flex items-center gap-4 rounded-2xl border border-accent/40 bg-accent/5 p-4" data-testid="premiere-fois">
+          <PillarPhoto className="hidden h-auto w-32 shrink-0 sm:block" />
+          <div className="text-sm">
+            <p className="font-semibold">Première déclaration ? Trois étapes suffisent.</p>
+            <p className="text-text-2">Photographiez, vérifiez la fiche proposée, publiez. <Link href={`/aide/tutoriels#${mode === "excel" ? "csv" : mode === "api" ? "erp" : "photo"}`} className="underline">Voir le tutoriel illustré</Link></p>
+          </div>
+        </div>
+      )}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_260px]">
+      <div className="min-w-0">
       {!allowed[mode] ? (
         <Card className="flex flex-col items-start gap-4 p-8">
           <span className="grid h-12 w-12 place-items-center rounded-xl bg-bg-3"><Lock aria-hidden className="h-6 w-6 text-accent" /></span>
@@ -91,7 +108,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <UpgradeDrawer
             plan={current.plan as "volume" | "connecte"}
             planLabel={current.planLabel}
-            priceLabel={`${eur(Number(target?.monthly_price_cents ?? 0), { decimals: false })} / mois${Number(target?.setup_fee_cents ?? 0) > 0 ? ` + ${eur(Number(target!.setup_fee_cents), { decimals: false })} d'installation` : ""}`}
+            priceLabel={`${eur(Number(target?.monthly_price_cents ?? 0), { decimals: false })} / mois${Number(target?.setup_fee_cents ?? 0) > 0 ? ` + ${eur(Number(target!.setup_fee_cents), { decimals: false })} d'installation, à l'activation du connecteur` : ""}`}
             features={planFeatures(current.plan).map((f) => PLAN_FEATURE_LABELS[f])}
             canChange={ctx.role === "owner"}
           />
@@ -106,6 +123,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           <DeclareFlow action={declareLotAction} defaultAddress={ctx.org.address ?? ""} refs={await loadSpecRefs()} {...await loadDeclareContext(ctx.org.id)} />
         </>
       )}
+      </div>
+      <aside aria-label="Comment faire ?" className="lg:sticky lg:top-24 lg:self-start">
+        <details open className="rounded-2xl border border-line bg-bg-1 p-4">
+          <summary className="cursor-pointer text-sm font-semibold">Comment faire ? — {tuto.title.slice(3)}</summary>
+          <div className="mt-3"><IllustratedTutorial steps={tuto.steps} compact headingLevel={4} /></div>
+        </details>
+      </aside>
+      </div>
     </div>
   );
 }

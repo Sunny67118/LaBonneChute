@@ -7,6 +7,7 @@ import { getNumber } from "@/server/settings";
 import { Badge, Card, Flash, PageHeader } from "@/components/ui";
 import { NeedForm } from "@/components/supply/need-form";
 import { NeedWizard } from "@/components/supply/need-wizard";
+import { EmptyNeeds } from "@/components/illustrations";
 import { Gauge } from "@/components/supply/charts";
 import { TrafficLight, verdictLevel } from "@/components/supply/verdict";
 import { ViewToggle } from "@/components/supply/view-toggle";
@@ -82,6 +83,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <Card id="nouveau-besoin">
         {needs.length === 0 && (
           <div className="mb-4 flex flex-col gap-1">
+            <EmptyNeeds className="mb-2 h-auto w-40" />
             <p className="font-display text-xl font-semibold">Votre premier besoin, en 3 questions</p>
             <p className="text-sm text-text-2">Dites-nous ce que vous consommez : nous cherchons les sources régulières autour de vous et vous disons, en une phrase, si elles suffiront.</p>
           </div>
