@@ -4,6 +4,7 @@ import { authenticateApiKey, type ApiOrg } from "./api-keys";
 import { rateLimit } from "./rate-limit";
 import { toMessage } from "./action-utils";
 import { getDb } from "./db";
+import { SpecError } from "./specs";
 
 export type Handler = (req: NextRequest, org: ApiOrg) => Promise<NextResponse>;
 
@@ -26,7 +27,9 @@ export function apiRoute(handler: Handler, opts: { scope?: string } = {}) {
     try {
       return done(await handler(req, org));
     } catch (e) {
-      return done(NextResponse.json({ error: { code: "invalid_request", message: toMessage(e) } }, { status: 400 }));
+      // Fiche technique : chaque champ en défaut est détaillé (mêmes messages que le formulaire et l'import Excel).
+      const details = e instanceof SpecError ? { fields: e.issues.map((i) => ({ key: `specs.${i.key}`, message: i.message })) } : {};
+      return done(NextResponse.json({ error: { code: e instanceof SpecError ? "invalid_specs" : "invalid_request", message: toMessage(e), ...details } }, { status: 400 }));
     }
   };
 }
@@ -47,6 +50,11 @@ export const publicLot = (l: Record<string, unknown>) => ({
   status: l.status,
   legal_qualification: l.legal_qualification,
   source: l.source,
+  specs: l.specs ?? {},
+  spec_provenance: l.spec_provenance ?? {},
+  spec_version: l.spec_version ?? null,
+  completeness: l.completeness ?? null,
+  spec_label: l.spec_label ?? null,
   published_at: l.published_at,
   expires_at: l.expires_at,
   created_at: l.created_at,

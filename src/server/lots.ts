@@ -14,8 +14,8 @@ import { assertLotTransition, type LotStatus } from "@/lib/lot-status";
 import { lotTotalCents, type PlanCode } from "@/lib/pricing";
 import { materialLabel, weight } from "@/lib/format";
 import { log } from "./log";
-import { SpecError, checkHazard, loadSpecRefs, prepareSpecs, saveLotSpecs } from "./specs";
-import { defsFor, designationOf, validateSpecs, type Specs } from "@/lib/specs";
+import { SpecError, checkHazard, loadSpecRefs, prepareSpecs, saveLotSpecs, type SpecRefs } from "./specs";
+import { defsFor, designationOf, isFilled, isRequired, validateSpecs, type Specs } from "@/lib/specs";
 import { UserError } from "@/lib/errors";
 
 export const LotInputSchema = z.object({
@@ -95,6 +95,15 @@ interface SellerOrg {
   lng: number | null;
 }
 
+/** Ce qui empêche la publication d'une ligne importée : champs obligatoires manquants, déclaration de non-dangerosité absente. */
+export function missingForPublication(refs: SpecRefs, input: { material: string; condition?: string | null; specs?: unknown; non_dangerous?: boolean | null }): string[] {
+  const defs = defsFor(refs.defs, input.material, input.condition);
+  const { specs } = validateSpecs(defs, input.specs ?? {}, { enforceRequired: false });
+  const out = defs.filter((d) => isRequired(d, specs) && !isFilled(specs[d.key])).map((d) => d.label_fr);
+  if (input.non_dangerous !== true) out.push("déclaration de non-dangerosité");
+  return out;
+}
+
 export async function createLot(
   sellerOrgId: string,
   raw: unknown,
@@ -112,6 +121,8 @@ export async function createLot(
     seedPhotos?: SeedPhoto[];
     /** Champs obligatoires de la fiche et déclaration de non-dangerosité exigés à la publication (défaut : sauf source « manuel »). */
     enforceSpecs?: boolean;
+    /** Import Excel / API : fiche incomplète ou non-dangerosité non déclarée → brouillon « à compléter » au lieu d'un refus. */
+    draftIfIncomplete?: boolean;
   },
   q?: Queryable,
 ) {
@@ -119,7 +130,11 @@ export async function createLot(
   const db = q ?? (await getDb());
   const refs = await loadSpecRefs(db);
   // Jeu de démonstration (photos partagées) et saisie interne « manuel » : fiche complétée à part (seed-specs.ts).
-  const enforce = input.publish && (opts.enforceSpecs ?? (opts.source !== "manuel" && !opts.seedPhotos));
+  let enforce = input.publish && (opts.enforceSpecs ?? (opts.source !== "manuel" && !opts.seedPhotos));
+  if (enforce && opts.draftIfIncomplete && missingForPublication(refs, input).length) {
+    input.publish = false;
+    enforce = false;
+  }
   const prepared = prepareSpecs(
     refs,
     { material: input.material, condition: input.condition, weightKg: input.estimated_weight_kg },

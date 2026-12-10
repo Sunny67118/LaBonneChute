@@ -95,3 +95,46 @@ describe("Fiche figée à la commande", () => {
     expect(t2!.spec_snapshot.specs.nuance).toBe("S235JR");
   });
 });
+
+describe("Import Excel et API : mêmes règles que le formulaire", () => {
+  it("colonnes de fiche reconnues (clé, plage min/max, composition, liste par libellé) ; ligne incomplète → brouillon avec avertissement", async () => {
+    const { previewRows, suggestMapping, templateWorkbook } = await import("@/server/importer");
+    const { loadSpecRefs } = await import("@/server/specs");
+    const refs = await loadSpecRefs(db);
+    const rows: Record<string, string>[] = [
+      { matiere: "acier", poids_kg: "800", nuance: "S235JR", epaisseur_min: "2", epaisseur_max: "3", composition_C_max: "0,12", non_dangereux: "oui" },
+      { matiere: "acier", poids_kg: "800", epaisseur_min: "9", epaisseur_max: "1" },
+    ];
+    const res = previewRows(rows, suggestMapping(Object.keys(rows[0])), refs);
+    const specs = res[0].input!.specs as Record<string, unknown>;
+    expect(specs.nuance).toBe("S235JR");
+    expect(specs.epaisseur).toEqual({ min: 2, max: 3 });
+    expect(specs.composition).toEqual({ C: { max: 0.12 } });
+    expect(res[0].input!.non_dangerous).toBe(true);
+    expect(res[0].ok).toBe(true);
+    expect(res[0].warnings![0]).toMatch(/brouillon/);
+    expect(res[1].ok).toBe(false);
+    const XLSX = await import("xlsx");
+    const wb = XLSX.read(templateWorkbook("bois", refs), { type: "buffer" });
+    expect(wb.SheetNames).toEqual(["Lots", "Aide", "Listes"]);
+    const header = XLSX.utils.sheet_to_json<string[]>(wb.Sheets.Lots, { header: 1 })[0];
+    expect(header).toContain("humidite");
+    expect(header).toContain("epaisseur_min");
+  });
+
+  it("import : une ligne sans fiche complète est créée en brouillon au lieu d'être refusée", async () => {
+    const { commitImport } = await import("@/server/importer");
+    const seller = await makeOrg("Vendeur import fiche", true);
+    const r = await commitImport(seller, "t.csv", [{ matiere: "bois", poids_kg: "300", prix_eur_t: "100" }], { matiere: "matiere", poids_kg: "poids_kg", prix_eur_t: "prix_eur_t" }, "all_or_nothing");
+    expect(r.imported).toBe(1);
+    expect(r.drafts).toBe(1);
+  });
+
+  it("OpenAPI : un schéma de fiche par famille, champs obligatoires listés", async () => {
+    const { openapiSpec } = await import("@/lib/openapi");
+    const { loadSpecRefs } = await import("@/server/specs");
+    const spec = openapiSpec("https://x", (await loadSpecRefs(db)).defs) as { components: { schemas: Record<string, { required?: string[]; properties?: Record<string, unknown> }> } };
+    expect(spec.components.schemas.Specs_acier.required).toContain("nuance");
+    expect(spec.components.schemas.Specs_bois.properties).toHaveProperty("humidite");
+  });
+});

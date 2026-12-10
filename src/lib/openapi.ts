@@ -1,5 +1,45 @@
-/** Spécification OpenAPI 3.1 de l'API publique La Bonne Chute (formule Connecté). */
-export function openapiSpec(baseUrl: string) {
+import { LEVEL_LABELS, PROVENANCE_CODES, defsFor, type FieldDef } from "./specs";
+
+const FAMILIES = ["acier", "aluminium", "inox", "cuivre_laiton", "bois", "plastique", "autre"];
+const bound = (unit?: string | null) => ({ type: "object", properties: { min: { type: ["number", "null"] }, max: { type: ["number", "null"] } }, description: unit ? `Plage en ${unit}` : "Plage min / max" });
+
+/** Schéma JSON d'un champ de fiche, généré depuis sa définition (même source que le formulaire et l'import Excel). */
+function fieldSchema(d: FieldDef): Record<string, unknown> {
+  const desc = `${d.label_fr} — ${LEVEL_LABELS[d.level]}${d.unit ? ` (${d.unit})` : ""}${d.help_fr ? `. ${d.help_fr}` : ""}`;
+  const v = d.validation ?? {};
+  const enumOf = d.options.length ? { enum: d.options.map((o) => o.value) } : {};
+  switch (d.type) {
+    case "number":
+      return { type: "number", description: desc, ...(v.min != null ? { minimum: v.min } : {}), ...(v.max != null ? { maximum: v.max } : {}) };
+    case "percent":
+      return { type: "number", minimum: 0, maximum: 100, description: desc };
+    case "range":
+      return { ...bound(d.unit), description: desc };
+    case "enum":
+      return { type: "string", ...enumOf, description: desc };
+    case "multi":
+      return { type: "array", items: { type: "string", ...enumOf }, description: desc };
+    case "boolean":
+      return { type: "boolean", description: desc };
+    case "date":
+      return { type: "string", format: "date", description: desc };
+    case "composition":
+      return { type: "object", additionalProperties: bound("%"), description: `${desc}. Clés = symboles chimiques (ex. Cr), valeurs en % massique.`, example: { C: { max: 0.17 }, Mn: { max: 1.4 } } };
+    default:
+      return { type: "string", description: desc, ...(v.maxLength ? { maxLength: v.maxLength } : {}) };
+  }
+}
+
+/** Spécification OpenAPI 3.1 de l'API publique La Bonne Chute (formule Connecté). `defs` : définitions de fiche (base). */
+export function openapiSpec(baseUrl: string, defs: FieldDef[] = []) {
+  const specSchemas = Object.fromEntries(
+    defs.length
+      ? FAMILIES.map((f) => {
+          const fd = defsFor(defs, f);
+          return [`Specs_${f}`, { type: "object", additionalProperties: false, description: `Fiche technique, famille « ${f} ». Les champs « required » sont exigés pour publier (sinon erreur invalid_specs, ou publish: false pour un brouillon).`, required: fd.filter((d) => d.level === "required").map((d) => d.key), properties: Object.fromEntries(fd.map((d) => [d.key, fieldSchema(d)])) }];
+        })
+      : [],
+  );
   const Lot = {
     type: "object",
     properties: {
@@ -18,6 +58,11 @@ export function openapiSpec(baseUrl: string) {
       status: { type: "string", enum: ["brouillon", "publie", "reserve", "paye", "a_retirer", "livre", "receptionne", "cloture", "expire", "annule", "litige"] },
       legal_qualification: { type: "string", enum: ["a_confirmer", "dechet", "sous_produit"] },
       source: { type: "string" },
+      specs: { type: "object", description: "Fiche technique (voir les schémas Specs_<matière>)." },
+      spec_provenance: { type: "object", additionalProperties: { type: "string", enum: PROVENANCE_CODES } },
+      spec_version: { type: ["integer", "null"] },
+      completeness: { type: ["integer", "null"], minimum: 0, maximum: 100, description: "Complétude de la fiche (%)" },
+      spec_label: { type: ["string", "null"], enum: ["base", "complete", "certifiee", null] },
       published_at: { type: ["string", "null"], format: "date-time" },
       created_at: { type: "string", format: "date-time" },
     },
@@ -46,19 +91,35 @@ export function openapiSpec(baseUrl: string) {
       },
       legal_qualification: Lot.properties.legal_qualification,
       publish: { type: "boolean", default: true },
+      specs: { type: "object", description: "Fiche technique : schéma selon la matière (Specs_acier, Specs_bois…). Valeurs validées comme dans le formulaire ; clés inconnues ignorées.", example: { nuance: "S235JR", epaisseur: { min: 2, max: 3 }, certificat_disponible: "non" } },
+      spec_provenance: { type: "object", description: "Origine de chaque valeur sensible. « certificat » est ramené à « declare » tant qu'aucun certificat confirmé n'est joint.", additionalProperties: { type: "string", enum: PROVENANCE_CODES } },
+      non_dangerous: { type: "boolean", description: "Déclaration de non-dangerosité, obligatoire pour publier." },
+      hazard_answers: { type: "object", additionalProperties: { type: "boolean" }, description: "Réponses aux questions de dangerosité (code → true/false). Une réponse true bloque la publication." },
     },
   };
-  const Error = { type: "object", properties: { error: { type: "object", properties: { code: { type: "string" }, message: { type: "string" } } } } };
+  const Error = {
+    type: "object",
+    properties: {
+      error: {
+        type: "object",
+        properties: {
+          code: { type: "string", enum: ["unauthorized", "forbidden", "rate_limited", "invalid_request", "invalid_specs"] },
+          message: { type: "string" },
+          fields: { type: "array", items: { type: "object", properties: { key: { type: "string", example: "specs.nuance" }, message: { type: "string" } } } },
+        },
+      },
+    },
+  };
   return {
     openapi: "3.1.0",
     info: {
       title: "API La Bonne Chute",
-      version: "1.0.0",
+      version: "1.1.0",
       description:
         "API REST pour déclarer vos chutes depuis votre ERP/MES (formule Connecté). Authentification : `Authorization: Bearer <clé API>` (Paramètres → API & webhooks). Limite : 300 requêtes/minute. Montants en centimes d'euro, poids en kg.\n\nWebhooks sortants : `lot.sold`, `payment.released`, signés par l'en-tête `X-LBC-Signature: t=<unix>,v1=<hex>` où v1 = HMAC-SHA256(secret, `${t}.${corps}`).",
     },
     servers: [{ url: `${baseUrl}/api/v1` }],
-    components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } }, schemas: { Lot, LotInput, Error } },
+    components: { securitySchemes: { bearer: { type: "http", scheme: "bearer" } }, schemas: { Lot, LotInput, Error, ...specSchemas } },
     security: [{ bearer: [] }],
     paths: {
       "/lots": {

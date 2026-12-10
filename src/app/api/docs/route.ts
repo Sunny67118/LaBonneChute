@@ -1,10 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { openapiSpec } from "@/lib/openapi";
+import { loadSpecRefs } from "@/server/specs";
 
 /** Documentation lisible générée depuis la spécification OpenAPI (sans script externe). */
-export function GET(req: NextRequest) {
+export async function GET(req: NextRequest) {
   const base = process.env.NEXT_PUBLIC_APP_URL ?? req.nextUrl.origin;
-  const spec = openapiSpec(base);
+  const spec = openapiSpec(base, (await loadSpecRefs()).defs);
   const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]!);
   const paths = Object.entries(spec.paths)
     .flatMap(([p, ops]) => Object.entries(ops as Record<string, { summary: string }>).map(([m, op]) => `<div class="op"><span class="m ${m}">${m.toUpperCase()}</span> <code>/api/v1${p}</code> — ${esc(op.summary)}</div>`))
