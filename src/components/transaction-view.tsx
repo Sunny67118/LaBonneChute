@@ -148,6 +148,9 @@ export async function TransactionView({ txId, org, role }: { txId: string; org: 
           <h2 className="mb-3 font-display font-semibold">Documents</h2>
           {docItems.length === 0 ? <p className="text-sm text-text-2">Générés automatiquement au paiement.</p> : <DocStack docs={docItems} />}
           {role === "seller" && paid && <Link href="/app/documents" className="mt-2 block text-sm underline">Registre des déchets →</Link>}
+          {role === "seller" && ["libere", "receptionne", "rembourse_partiel"].includes(tx.status) && (
+            <Link href={`/app/vendre/lots/${tx.lot_id}/remettre`} className="mt-2 block text-sm font-semibold text-accent underline">Remettre en vente ce type de lot →</Link>
+          )}
         </Card>
         {canDispute && (
           <Card>

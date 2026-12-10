@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Camera, FileSpreadsheet, Gauge, HandCoins, Leaf, Package, Plug, TrendingUp } from "lucide-react";
+import { Camera, CopyPlus, FileSpreadsheet, Gauge, HandCoins, Leaf, Package, Plug, TrendingUp } from "lucide-react";
 import { requireOrg } from "@/server/auth";
 import { getDb } from "@/server/db";
 import { buyDashboard, last12Months, sellDashboard } from "@/server/dashboard";
@@ -29,6 +29,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
           `select a.id, a.lat, a.lng, a.material from buyer_alerts a where a.active and a.organization_id <> $1 and distance_km(a.lat, a.lng, $2, $3) <= a.radius_km limit 60`,
           [org.id, org.lat, org.lng],
         );
+  // Raccourci « Remettre en vente » : les 3 derniers lots vendus.
+  const lastSold = await (await getDb()).query<{ id: string; title: string; estimated_weight_kg: string; sold_at: string }>(
+    `select l.id, l.title, l.estimated_weight_kg, max(t.created_at) sold_at from lots l join transactions t on t.lot_id = l.id
+     where l.seller_org_id = $1 and t.status not in ('en_attente_paiement','annule','rembourse') group by l.id order by sold_at desc limit 3`,
+    [org.id],
+  );
   const first = ctx.user.full_name?.split(" ")[0];
   const net = d.series.map((m) => m.netCents);
   return (
@@ -79,6 +85,25 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
       <Section title="Pipeline de lots" action={<Link href="/app/vendre/lots" className="text-sm font-semibold text-accent">Tous mes lots</Link>}>
         <LotPipeline lots={d.pipeline} />
       </Section>
+
+      {lastSold.length > 0 && (
+        <Section title="Vos derniers lots vendus : remettre en vente">
+          <ul className="grid gap-2 sm:grid-cols-3">
+            {lastSold.map((l) => (
+              <li key={l.id}>
+                <Link href={`/app/vendre/lots/${l.id}/remettre`} className="flex h-full items-center justify-between gap-2 rounded-xl border border-line bg-bg-2 p-3 hover:bg-bg-3">
+                  <span className="min-w-0">
+                    <span className="line-clamp-1 font-semibold">{l.title}</span>
+                    <span className="text-xs text-text-3">{num(Number(l.estimated_weight_kg), 0)} kg</span>
+                  </span>
+                  <CopyPlus aria-hidden className="h-5 w-5 shrink-0 text-accent" />
+                  <span className="sr-only">Remettre en vente</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
         <Card>

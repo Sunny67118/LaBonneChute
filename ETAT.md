@@ -7,7 +7,7 @@ Consigne : « Prompt4 - fiche matiere et suivi des flux ML.md ». Ordre : audit 
 - [x] **K1–K7** : moteur de fiche par définitions (migration `0014`), référentiels sourcés « À VALIDER », provenance, complétude, documents, garde-fou dangerosité, dépose en 6 étapes, modèles « Mes matières habituelles ».
 - [x] **K8** : fiche lot (onglets, PDF versionné avec QR), filtres par spécifications, comparateur (4 lots), cahiers des charges acheteur et verdict, fiche figée à la commande, litige de conformité.
 - [x] **K (portes d'entrée)** : modèle Excel par famille, import des colonnes de fiche, API v1 + OpenAPI 1.1.0 par famille ; page admin « Référentiels matières » (édition, CSV, journal).
-- [ ] **M** : remettre en vente / dupliquer / programmer.
+- [x] **M** : remettre en vente (assistant, liste « à confirmer », photos et documents partagés par référence), duplication, sélection multiple, dépôt programmé non achetable avant la date, rappels hebdomadaires, export Excel des lots précédents, API `duplicate` / `republish` (migration `0015`).
 - [ ] **L** : flux récurrents, statistiques, couverture, modèle ML, `/ml`, docs ML.
 
 ## Complément n° 2 (branche `feat/ameliorations-2`) — terminé, à fusionner dans `main`

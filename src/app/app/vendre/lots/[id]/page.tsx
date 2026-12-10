@@ -19,14 +19,27 @@ import { defsFor, type ProvenanceMap, type Specs } from "@/lib/specs";
 import { LotSpecEditor, ExtractButton } from "@/components/specs/lot-spec-editor";
 import { SpecSheet } from "@/components/specs/spec-sheet";
 import { HazardFields } from "@/components/specs/hazard-fields";
+import { RepublishChecklist } from "@/components/republish/checklist";
+import { priceReferences, refreshChecks, soldCount } from "@/server/republish";
+import type { RepublishChecks } from "@/lib/republish";
+import { CopyPlus } from "lucide-react";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { id } = await params;
   const sp = await searchParams;
   const ctx = await requireOrg();
   const db = await getDb();
-  const lot = await db.one<LotRow>("select * from lots where id = $1 and seller_org_id = $2", [id, ctx.org.id]);
+  const lot = await db.one<LotRow & { source_lot_id: string | null; available_from: string | null; republish_checks: RepublishChecks | null }>("select * from lots where id = $1 and seller_org_id = $2", [id, ctx.org.id]);
   if (!lot) notFound();
+  // Remise en vente (chantier M) : liste « à confirmer » tant que le brouillon n'est pas publié.
+  const republishing = lot.status === "brouillon" && lot.republish_checks ? await refreshChecks(lot.id, db) : null;
+  const [priceRefs, copied, pendingDocs, sold, source] = await Promise.all([
+    republishing ? priceReferences(ctx.org.id, { ...lot, republish_checks: republishing }) : null,
+    db.one<{ n: number }>("select count(*)::int n from lot_photos where lot_id = $1 and not confirmed", [id]),
+    db.one<{ n: number }>("select count(*)::int n from lot_documents where lot_id = $1 and not confirmed and copied_from is not null", [id]),
+    soldCount(id, db),
+    lot.source_lot_id ? db.one<{ id: string; reference: string }>("select id, reference from lots where id = $1", [lot.source_lot_id]) : null,
+  ]);
   const [buyers, sugg, tx, threads, photos] = await Promise.all([
     findEligibleBuyers(lot),
     suggestPrice({ material: lot.material, form: lot.form, weightKg: Number(lot.estimated_weight_kg), pricePerTonneCents: Number(lot.price_per_t_cents), sellerOrgId: ctx.org.id }),
@@ -53,11 +66,19 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <PageHeader title={lot.title} subtitle={<>Réf. {lot.reference} — <LotStatusBadge status={lot.status} /></>} />
         <Flash sp={sp} />
         {!ctx.org.stripe_onboarded && <Alert>Pour être payé, finalisez votre compte de paiement (Stripe) dans <Link className="underline" href="/app/compte">Paramètres</Link>. Vous pouvez publier dès maintenant.</Alert>}
+        {republishing && priceRefs && <RepublishChecklist lot={lot} checks={republishing} copiedPhotos={copied?.n ?? 0} pendingDocs={pendingDocs?.n ?? 0} price={priceRefs} />}
+        {(source || sold > 0) && (
+          <p className="text-sm text-text-2">
+            {source && <>Remis en vente depuis le lot <Link className="underline" href={`/app/vendre/lots/${source.id}`}>{source.reference}</Link>. </>}
+            {sold > 0 && <>Série déjà vendue {sold} fois.</>}
+          </p>
+        )}
+        {lot.available_from && lot.status !== "brouillon" && new Date(lot.available_from) > new Date() && <Alert tone="info">Dépôt programmé : affiché « Disponible à partir du {new Date(lot.available_from).toLocaleDateString("fr-FR")} », non achetable avant cette date.</Alert>}
         {tx && <Alert tone="green">Ce lot fait l&apos;objet d&apos;une vente. <Link className="font-semibold underline" href={`/app/vendre/ventes/${tx.id}`}>Voir la vente →</Link></Alert>}
         <LotPhotos lotId={lot.id} material={lot.material} />
         {photos.length === 0 && <Alert>Ce lot n&apos;a aucune photo : ajoutez-en au moins une pour pouvoir le publier.</Alert>}
         {editable && (
-          <details className="rounded-xl border border-line bg-bg-2 p-4" open={photos.length === 0}>
+          <details id="photos" className="rounded-xl border border-line bg-bg-2 p-4" open={photos.length === 0 || !!republishing}>
             <summary className="cursor-pointer font-bold">Gérer les photos ({photos.length}/{MAX_PHOTOS})</summary>
             <div className="mt-3">
               <LotPhotoEditor lotId={lot.id} initial={photos.map(toView)} published={lot.status !== "brouillon"} />
@@ -202,8 +223,19 @@ export default async function Page({ params, searchParams }: { params: Promise<{
                 <input type="hidden" name="id" value={lot.id} />
                 <input type="hidden" name="to" value="publie" />
                 <HazardFields questions={hazardQuestionsFor(refs, lot.material)} />
-                <Button className="w-full">{lot.status === "expire" ? "Republier" : "Publier"}</Button>
+                {lot.source_lot_id && (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" name="available_confirm" value="1" required className="mt-1" />
+                    <span>{lot.available_from ? `Je confirme que cette matière sera disponible le ${new Date(lot.available_from).toLocaleDateString("fr-FR")}.` : "Je confirme que cette matière est disponible à la date de mise en ligne."}</span>
+                  </label>
+                )}
+                <Button className="w-full" disabled={!!republishing && (!republishing.photos || !republishing.quantity || !republishing.price || !republishing.documents)}>{lot.status === "expire" ? "Republier" : "Publier"}</Button>
               </form>
+            )}
+            {lot.status !== "brouillon" && (
+              <Link href={`/app/vendre/lots/${lot.id}/remettre`} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-line px-4 font-semibold hover:bg-bg-3">
+                <CopyPlus aria-hidden className="h-4 w-4" /> Remettre en vente
+              </Link>
             )}
             {lot.status === "publie" && (
               <form action={lotStatusAction}><input type="hidden" name="id" value={lot.id} /><input type="hidden" name="to" value="annule" /><Button variant="secondary" className="w-full">Retirer l&apos;annonce</Button></form>

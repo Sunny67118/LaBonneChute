@@ -20,6 +20,7 @@ import { LotsMap } from "@/components/lots-map";
 import { FavoriteButton } from "@/components/favorite-button";
 import { conditionLabel, dateFr, eur, materialLabel, num, weight } from "@/lib/format";
 import { buyAction } from "@/app/actions/transactions";
+import { isPurchasable } from "@/lib/republish";
 import { ProfileLink } from "./profile/profile-link";
 import { SpecSheet } from "./specs/spec-sheet";
 import { loadSpecRefs } from "@/server/specs";
@@ -56,7 +57,10 @@ export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ct
   const co2 = lot.factor == null ? null : tonnes * Number(lot.factor);
   const minSlot = new Date(nowMs() + 86400_000).toISOString().slice(0, 16);
   const back = `${basePath}/${lot.id}`;
-  const canBuyHere = !myTx && lot.status === "publie" && ctx && !isOwner && org?.can_buy;
+  // Dépôt prévisionnel (remise en vente programmée) : visible mais non achetable avant la date annoncée.
+  const availableFrom = (lot as { available_from?: string | null }).available_from ?? null;
+  const notYet = !isPurchasable({ status: "publie", available_from: availableFrom });
+  const canBuyHere = !myTx && lot.status === "publie" && !notYet && ctx && !isOwner && org?.can_buy;
   const refs = await loadSpecRefs();
   const famDefs = defsFor(refs.defs, lot.material, lot.condition);
   const docs = await listLotDocuments(lot.id, { isOwner, loggedIn: Boolean(ctx) });
@@ -244,6 +248,9 @@ export async function LotDetail({ id, ctx, sp, basePath }: { id: string; ctx: Ct
             ) : !org?.can_buy ? (
               <Alert>Activez l&apos;achat depuis votre espace pour acheter ce lot.</Alert>
             ) : null}
+            {notYet && lot.status === "publie" && (
+              <Alert tone="info">Disponible à partir du <strong>{new Date(availableFrom!).toLocaleDateString("fr-FR")}</strong> : ce lot pourra être acheté à cette date. Ajoutez-le à vos favoris pour être prévenu.</Alert>
+            )}
             {canBuyHere && (
               <form action={buyAction} className="flex flex-col gap-3">
                 <input type="hidden" name="lot_id" value={lot.id} />

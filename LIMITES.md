@@ -80,3 +80,9 @@ Elles sont visibles dans l'application et signalées comme telles.
 - Les certificats en PDF ne sont pas lus automatiquement (images seulement) ; la confirmation d'un certificat repose sur le vendeur, pas sur un contrôle de la plateforme.
 - Le verdict de compatibilité est calculé sur les 500 lots les plus récents d'une matière ; au-delà, passer à un calcul SQL.
 - Prix par nuance non implémenté (voir DECISIONS).
+
+## 9. Remettre en vente (chantier M)
+- La confirmation « photo récente » repose sur la déclaration du vendeur : la plateforme ne vérifie pas que la photo gardée correspond au nouveau lot.
+- La route API `republish` publie en un appel : c'est l'ERP qui atteste la quantité, les documents et la non-dangerosité, sous la responsabilité du vendeur.
+- Pas d'animation de duplication ni de saisie rapide en tableau pour la sélection multiple : chaque brouillon se confirme sur sa page (filtre « à confirmer » dans Mes lots).
+- Les rappels partent au passage du cron quotidien (pas à une heure précise).

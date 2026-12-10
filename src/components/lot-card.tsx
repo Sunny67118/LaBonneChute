@@ -32,6 +32,8 @@ export interface LotCardData {
   newMidEurT?: number | string | null;
   favorite?: boolean;
   isNew?: boolean;
+  /** Dépôt prévisionnel : « Disponible à partir du … » (non achetable avant). */
+  available_from?: string | null;
   /** Valeurs clés de la fiche (champs « affichés sur la carte »), ex. « S235JR · 6 à 12 mm ». */
   specLine?: string | null;
   spec_label?: SpecLabel;
@@ -60,6 +62,9 @@ export function LotCard({ lot, href, size = "md", canFavorite = false, canCompar
           <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
             <MaterialDot material={lot.material} label={materialLabel(lot.material)} className="glass" />
             {lot.isNew && <span className="pulse-once rounded-full bg-accent px-2 py-0.5 text-[11px] font-bold text-on-accent">Nouveau</span>}
+            {lot.available_from && new Date(lot.available_from) > new Date() && (
+              <span className="glass rounded-full px-2 py-0.5 text-[11px] font-bold">Dès le {new Date(lot.available_from).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}</span>
+            )}
           </div>
         </div>
         <div className="flex flex-col gap-1.5 p-4">

@@ -7,6 +7,7 @@ import { MATERIALS, materialLabel } from "@/lib/format";
 import { createLot, missingForPublication } from "./lots";
 import { hazardQuestionsFor, loadSpecRefs, type SpecRefs } from "./specs";
 import { LEVEL_LABELS, defsFor, validateSpecs, type FieldDef, type Specs } from "@/lib/specs";
+import { NEVER_COPIED_SPEC_KEYS } from "@/lib/republish";
 
 /**
  * Import Excel / CSV (formule Volume) et connecteur générique (API).
@@ -212,6 +213,9 @@ export async function commitImport(orgId: string, filename: string, rows: Record
         const { photo_urls: _urls, ...input } = p.input ?? {};
         void _urls;
         const lot = await createLot(orgId, input, { source, importBatchId: batch!.id, photoBuffers: photosByLine.get(p.line) ?? [], draftIfIncomplete: true }, q);
+        // Fichier « mes lots précédents » : rattachement à la série d'origine (même organisation uniquement).
+        const origin = rows[p.line - 2]?.lot_origine?.trim();
+        if (origin) await q.query("update lots set source_lot_id = (select id from lots where reference = $2 and seller_org_id = $3) where id = $1", [lot.id, origin, orgId]);
         imported++;
         if (lot.status === "brouillon") drafts++;
       } catch (e) {
@@ -273,6 +277,79 @@ export function templateWorkbook(family?: string, refs?: SpecRefs): Buffer {
     for (let i = 0; i < nuances.length; i++) (listRows[i + 1] ??= lists.map(() => "")).push(nuances[i]);
   }
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(listRows), "Listes");
+  return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
+}
+
+const CONDITION_TEXT: Record<string, string> = { neuf_non_utilise: "neuf", chute_propre: "chute propre", legerement_oxyde: "legerement oxyde", souille: "souille" };
+const QUALIF_TEXT: Record<string, string> = { a_confirmer: "à confirmer", dechet: "déchet", sous_produit: "sous-produit" };
+
+export interface ExportLot {
+  reference: string;
+  material: string;
+  form: string | null;
+  grade: string | null;
+  condition: string;
+  estimated_weight_kg: string;
+  price_per_t_cents: string;
+  packaging: string | null;
+  description: string | null;
+  external_ref: string | null;
+  legal_qualification: string;
+  specs: Record<string, unknown> | null;
+}
+
+/**
+ * « Exporter mes lots précédents comme modèle » (M1) : une ligne par lot, fiche comprise, à ajuster puis réimporter.
+ * Jamais exportés : poids réel, numéros de lot / coulée, date de mesure d'humidité, déclaration de non-dangerosité
+ * (à renouveler), photos (à rejoindre par URL). La colonne lot_origine rattache le nouveau lot à sa série.
+ */
+export function exportLotsWorkbook(lots: ExportLot[], refs: SpecRefs): Buffer {
+  const fams = [...new Set(lots.map((l) => l.material))];
+  const cols: { col: string; def: FieldDef }[] = [];
+  for (const f of fams) for (const c of specColumns(defsFor(refs.defs, f), refs.grades, f)) if (!cols.some((x) => x.col === c.col) && !NEVER_COPIED_SPEC_KEYS.includes(c.def.key)) cols.push(c);
+  const header = ["lot_origine", ...BASE_COLUMNS.slice(0, 2), "nuance", ...BASE_COLUMNS.slice(2), ...cols.map((c) => c.col)];
+  const cell = (l: ExportLot, c: { col: string; def: FieldDef }): string | number => {
+    const v = l.specs?.[c.def.key];
+    if (v == null) return "";
+    if (c.def.type === "range") return ((v as { min?: number; max?: number })[c.col.endsWith("_min") ? "min" : "max"] ?? "") as number | "";
+    if (c.def.type === "composition") {
+      const m = c.col.match(/^composition_([A-Za-z]+)_(min|max)$/);
+      return m ? (((v as Record<string, { min?: number; max?: number }>)[m[1]]?.[m[2] as "min" | "max"] ?? "") as number | "") : "";
+    }
+    if (Array.isArray(v)) return v.join(";");
+    if (typeof v === "boolean") return v ? "oui" : "non";
+    return v as string | number;
+  };
+  const rows = lots.map((l) => {
+    const base: Record<string, string | number> = {
+      lot_origine: l.reference,
+      matiere: l.material,
+      forme: l.form ?? "",
+      nuance: l.grade ?? "",
+      etat: CONDITION_TEXT[l.condition] ?? "",
+      poids_kg: Number(l.estimated_weight_kg),
+      prix_eur_t: Number(l.price_per_t_cents) / 100,
+      conditionnement: l.packaging ?? "",
+      description: l.description ?? "",
+      reference_externe: l.external_ref ?? "",
+      qualification: QUALIF_TEXT[l.legal_qualification] ?? "",
+      photos: "",
+      non_dangereux: "",
+    };
+    return header.map((h) => (h in base ? base[h] : cell(l, cols.find((c) => c.col === h)!)));
+  });
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([header, ...rows]), "Lots");
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ["Ajustez le poids (poids_kg) et le prix de chaque ligne, puis réimportez le fichier."],
+      ["La déclaration de non-dangerosité (colonne non_dangereux) doit être renouvelée : sans « oui », le lot est importé en brouillon."],
+      ["Ajoutez des photos (colonne photos, URL HTTPS) : sans photo, le lot est importé en brouillon."],
+      ["Ne sont jamais repris : poids réel, numéros de lot ou de coulée, date de mesure d'humidité, certificats (à rejoindre au nouveau lot)."],
+    ]),
+    "Lisez-moi",
+  );
   return XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
 }
 

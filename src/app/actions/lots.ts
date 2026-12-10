@@ -141,6 +141,10 @@ export async function lotStatusAction(fd: FormData) {
       const answers = Object.fromEntries(refs.hazards.map((h) => [h.code, str(fd, `hazard_${h.code}`) === "oui"]));
       const checked = checkHazard(refs, lot.material, { declared: str(fd, "non_dangerous") === "1", answers });
       const db = await getDb();
+      // Remise en vente : engagement explicite que la matière existe à la date de mise en ligne (M3).
+      const meta = await db.one<{ source_lot_id: string | null; available_from: string | null }>("select source_lot_id, available_from from lots where id = $1", [lot.id]);
+      if (meta?.source_lot_id && str(fd, "available_confirm") !== "1")
+        throw new BusinessError(meta.available_from ? "Confirmez que cette matière sera disponible à la date annoncée." : "Confirmez que cette matière est disponible à la date de mise en ligne.");
       await db.tx(async (q) => {
         await q.query("update lots set hazard_declared_at = now(), hazard_answers = $2 where id = $1", [lot.id, JSON.stringify(checked)]);
         await publishLot(lot.id, q, { enforce: true });

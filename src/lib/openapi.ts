@@ -63,6 +63,8 @@ export function openapiSpec(baseUrl: string, defs: FieldDef[] = []) {
       spec_version: { type: ["integer", "null"] },
       completeness: { type: ["integer", "null"], minimum: 0, maximum: 100, description: "Complétude de la fiche (%)" },
       spec_label: { type: ["string", "null"], enum: ["base", "complete", "certifiee", null] },
+      source_lot_id: { type: ["string", "null"], format: "uuid", description: "Lot d'origine (remise en vente)" },
+      available_from: { type: ["string", "null"], format: "date-time", description: "Dépôt programmé : non achetable avant cette date" },
       published_at: { type: ["string", "null"], format: "date-time" },
       created_at: { type: "string", format: "date-time" },
     },
@@ -140,6 +142,46 @@ export function openapiSpec(baseUrl: string, defs: FieldDef[] = []) {
       },
       "/lots/{id}": {
         get: { summary: "Détail d'un lot", parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }], responses: { "200": { description: "Lot" }, "404": { description: "Introuvable" } } },
+      },
+      "/lots/{id}/duplicate": {
+        post: {
+          summary: "Dupliquer un lot en brouillon (remise en vente à confirmer)",
+          description: "Crée un brouillon à partir d'un lot de votre organisation : fiche technique reprise (numéros de lot/coulée et date de mesure d'humidité vidés), photos et documents proposés mais non confirmés, poids réel jamais copié. Rien n'est publié.",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+          requestBody: { content: { "application/json": { schema: { type: "object", additionalProperties: false, properties: { overrides: { type: "object", properties: { estimated_weight_kg: { type: "number" }, price_per_t_eur: { type: "number" }, description: { type: "string" }, external_ref: { type: "string" }, specs: { type: "object" } } }, available_from: { type: "string", format: "date" } } } } } },
+          responses: { "201": { description: "Brouillon créé, avec pending_checks (photos, quantity, price, documents)" }, "400": { description: "Erreur de validation" }, "404": { description: "Introuvable" }, "429": { description: "Trop de duplications" } },
+        },
+      },
+      "/lots/{id}/republish": {
+        post: {
+          summary: "Remettre en vente et publier en un appel",
+          description: "Chaque point normalement confirmé à l'écran est fourni explicitement : quantité, photos (garder ou nouvelles URL), documents, déclaration de non-dangerosité et engagement de disponibilité. Un lot programmé (available_from) est visible mais non achetable avant la date.",
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["estimated_weight_kg", "photos", "non_dangerous", "available_confirmed"],
+                  properties: {
+                    estimated_weight_kg: { type: "number" },
+                    price_per_t_eur: { type: "number", description: "Défaut : prix du lot d'origine" },
+                    photos: { oneOf: [{ type: "string", enum: ["keep"] }, { type: "array", items: { type: "string", format: "uri" }, minItems: 1, maxItems: 8 }] },
+                    documents: { type: "string", enum: ["keep", "drop"], default: "drop", description: "keep : vous attestez que les documents valent pour ce nouveau lot" },
+                    non_dangerous: { type: "boolean", enum: [true] },
+                    hazard_answers: { type: "object", additionalProperties: { type: "boolean" } },
+                    available_confirmed: { type: "boolean", enum: [true] },
+                    available_from: { type: "string", format: "date" },
+                    specs: { type: "object" },
+                  },
+                },
+              },
+            },
+          },
+          responses: { "201": { description: "Lot publié" }, "400": { description: "Erreur de validation (fiche, photos, déclaration)" }, "404": { description: "Introuvable" }, "429": { description: "Trop de remises en vente" } },
+        },
       },
       "/lots/batch": {
         post: {

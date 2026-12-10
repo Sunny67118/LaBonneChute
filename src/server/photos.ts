@@ -48,7 +48,7 @@ export function toView(p: Pick<PhotoRow, "id" | "storage_path" | "base_key" | "b
   return { id: p.id, url: s.src, srcSet: s.srcSet, blur: p.blur, width: p.width, height: p.height, hints: p.hints };
 }
 
-const keysOf = (p: Pick<PhotoRow, "storage_path" | "base_key">) =>
+export const keysOf = (p: Pick<PhotoRow, "storage_path" | "base_key">) =>
   p.base_key ? PHOTO_WIDTHS.flatMap((w) => PHOTO_FORMATS.map((f) => `${p.base_key}-${w}.${f}`)) : [p.storage_path];
 
 async function storeProcessed(orgId: string, buf: Buffer, rotate: number | undefined, q: Queryable) {
@@ -106,14 +106,26 @@ export async function attachPhotos(orgId: string, lotId: string, ids: string[], 
   return unique.length;
 }
 
-export async function countLotPhotos(lotId: string, q?: Queryable) {
+/** `confirmedOnly` : seules les photos valables pour CE lot (les photos reprises d'un lot précédent doivent être confirmées). */
+export async function countLotPhotos(lotId: string, q?: Queryable, opts: { confirmedOnly?: boolean } = {}) {
   const db = q ?? (await getDb());
-  return (await db.one<{ n: number }>("select count(*)::int as n from lot_photos where lot_id = $1", [lotId]))?.n ?? 0;
+  return (await db.one<{ n: number }>(`select count(*)::int as n from lot_photos where lot_id = $1${opts.confirmedOnly ? " and confirmed" : ""}`, [lotId]))?.n ?? 0;
 }
 
 export async function listLotPhotos(lotId: string, q?: Queryable): Promise<PhotoRow[]> {
   const db = q ?? (await getDb());
   return db.query<PhotoRow>("select * from lot_photos where lot_id = $1 order by position, created_at", [lotId]);
+}
+
+/** Photos reprises d'un lot précédent et non confirmées : retirées (fichier effacé seulement s'il n'est plus référencé). */
+export async function dropUnconfirmedPhotos(lotId: string, q: Queryable): Promise<number> {
+  const rows = await q.query<Pick<PhotoRow, "storage_path" | "base_key">>("delete from lot_photos where lot_id = $1 and not confirmed returning storage_path, base_key", [lotId]);
+  for (const p of rows) {
+    const still = await q.one("select 1 from lot_photos where storage_path = $1", [p.storage_path]);
+    if (!still) await deleteFiles(keysOf(p), q);
+  }
+  if (rows.length) await renumber(lotId, q);
+  return rows.length;
 }
 
 /** Suppression ; sur un lot publié, la dernière photo ne peut pas être retirée. */

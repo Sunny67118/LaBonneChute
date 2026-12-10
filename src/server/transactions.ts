@@ -1,4 +1,5 @@
 import "server-only";
+import { isPurchasable } from "@/lib/republish";
 import { getDb, type Queryable } from "./db";
 import { humanRef } from "./crypto";
 import { getNumber } from "./settings";
@@ -90,13 +91,15 @@ export async function startPurchase(input: { lotId: string; buyerOrgId: string; 
   const stripe = await getStripe();
 
   const tx = await db.tx(async (q) => {
-    const lot = await q.one<{ id: string; status: LotStatus; seller_org_id: string; total_price_cents: string; lat: number; lng: number; title: string }>(
-      "select id, status, seller_org_id, total_price_cents, lat, lng, title from lots where id = $1 for update",
+    const lot = await q.one<{ id: string; status: LotStatus; seller_org_id: string; total_price_cents: string; lat: number; lng: number; title: string; available_from: string | null }>(
+      "select id, status, seller_org_id, total_price_cents, lat, lng, title, available_from from lots where id = $1 for update",
       [input.lotId],
     );
     if (!lot) throw new BusinessError("Lot introuvable");
     if (lot.seller_org_id === input.buyerOrgId) throw new BusinessError("Vous ne pouvez pas acheter votre propre lot.");
     if (lot.status !== "publie") throw new BusinessError("Ce lot n'est plus disponible.");
+    // Dépôt prévisionnel (chantier M) : aucun paiement sur un stock pas encore disponible.
+    if (!isPurchasable(lot)) throw new BusinessError(`Ce lot sera disponible à partir du ${new Date(lot.available_from!).toLocaleDateString("fr-FR")} : il ne peut pas encore être acheté.`);
     const buyer = await q.one<{ can_buy: boolean; status: string; lat: number | null; lng: number | null }>(
       "select can_buy, status, lat, lng from organizations where id = $1",
       [input.buyerOrgId],

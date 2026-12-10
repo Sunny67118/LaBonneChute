@@ -55,6 +55,8 @@ export const publicLot = (l: Record<string, unknown>) => ({
   spec_version: l.spec_version ?? null,
   completeness: l.completeness ?? null,
   spec_label: l.spec_label ?? null,
+  source_lot_id: l.source_lot_id ?? null,
+  available_from: l.available_from ?? null,
   published_at: l.published_at,
   expires_at: l.expires_at,
   created_at: l.created_at,

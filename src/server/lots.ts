@@ -1,5 +1,5 @@
 import "server-only";
-import { attachPhotos, countLotPhotos, uploadPhoto, MAX_PHOTOS, MIN_PHOTOS } from "./photos";
+import { attachPhotos, countLotPhotos, dropUnconfirmedPhotos, uploadPhoto, MAX_PHOTOS, MIN_PHOTOS } from "./photos";
 import { PhotoError } from "./images";
 import type { SeedPhoto } from "./seed-photos";
 import { z } from "zod";
@@ -17,6 +17,7 @@ import { log } from "./log";
 import { SpecError, checkHazard, loadSpecRefs, prepareSpecs, saveLotSpecs, type SpecRefs } from "./specs";
 import { defsFor, designationOf, isFilled, isRequired, validateSpecs, type Specs } from "@/lib/specs";
 import { UserError } from "@/lib/errors";
+import { CHECK_LABELS, pendingChecks, type RepublishChecks } from "@/lib/republish";
 
 export const LotInputSchema = z.object({
   title: z.string().trim().max(140).optional(),
@@ -249,12 +250,26 @@ export async function setLotStatus(lotId: string, to: LotStatus, q?: Queryable) 
  */
 export async function publishLot(lotId: string, q?: Queryable, opts: { enforce?: boolean } = {}) {
   const db = q ?? (await getDb());
-  const lot = await db.one<LotRow & { specs: Specs; hazard_declared_at: string | null; available_from: string | null }>("select * from lots where id = $1", [lotId]);
+  const lot = await db.one<LotRow & { specs: Specs; hazard_declared_at: string | null; available_from: string | null; republish_checks: RepublishChecks | null }>("select * from lots where id = $1", [lotId]);
   if (!lot) throw new Error("Lot introuvable");
 
   if (lot.lat == null || lot.lng == null) throw new Error("Adresse d'enlèvement non géolocalisée : complétez l'adresse de l'organisation.");
   assertLotTransition(lot.status, "publie");
-  if ((await countLotPhotos(lotId, db)) < MIN_PHOTOS) throw new PhotoError("Ajoutez au moins une photo avant de publier ce lot.");
+  if ((await countLotPhotos(lotId, db, { confirmedOnly: true })) < MIN_PHOTOS)
+    throw new PhotoError(
+      lot.republish_checks
+        ? "Confirmez au moins une photo reprise du lot précédent, ou ajoutez une photo récente, avant de publier."
+        : "Ajoutez au moins une photo avant de publier ce lot.",
+    );
+  // Remise en vente (chantier M) : quantité, prix et documents doivent être confirmés explicitement.
+  if (lot.republish_checks) {
+    const d = await db.one<{ n: number }>("select count(*)::int n from lot_documents where lot_id = $1 and not confirmed and copied_from is not null", [lotId]);
+    lot.republish_checks = { ...lot.republish_checks, documents: (d?.n ?? 0) === 0 };
+  }
+  const pending = pendingChecks(lot.republish_checks).filter((c) => c !== "photos");
+  if (pending.length) throw new UserError(`À confirmer avant de publier : ${pending.map((c) => CHECK_LABELS[c].toLowerCase()).join(", ")}.`);
+  // Les photos reprises non confirmées ne sont jamais montrées à l'acheteur.
+  if (lot.republish_checks) await dropUnconfirmedPhotos(lotId, db);
   if (opts.enforce ?? lot.source !== "manuel") {
     const refs = await loadSpecRefs(db);
     const { errors } = validateSpecs(defsFor(refs.defs, lot.material, lot.condition), lot.specs ?? {}, { enforceRequired: true });
