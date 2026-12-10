@@ -14,9 +14,39 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   // Modèle de rendu dynamique classique (données toujours fraîches) — voir DECISIONS.md.
   cacheComponents: false,
-  serverExternalPackages: ["@electric-sql/pglite", "pg", "sharp", "heic-convert"],
+  serverExternalPackages: ["@electric-sql/pglite", "pg", "sharp", "heic-convert", "@huggingface/transformers", "onnxruntime-node"],
   // Les migrations SQL sont lues à l'exécution (AUTO_MIGRATE) : on les embarque dans les fonctions serverless.
-  outputFileTracingIncludes: { "/**": ["./supabase/migrations/**", "./seed/photos/**"] },
+  outputFileTracingIncludes: {
+    "/**": ["./supabase/migrations/**", "./seed/photos/**"],
+    // Recherche intelligente : chargée par import dynamique, donc invisible au traçage automatique.
+    ...Object.fromEntries(
+      ["/catalogue", "/app/acheter/**", "/api/cron"].map((route) => [
+        route,
+        [
+          "./node_modules/@huggingface/transformers/package.json",
+          "./node_modules/@huggingface/transformers/dist/transformers.node.*",
+          "./node_modules/@huggingface/jinja/**",
+          "./node_modules/@huggingface/tokenizers/**",
+          "./node_modules/onnxruntime-common/**",
+          "./node_modules/onnxruntime-node/package.json",
+          "./node_modules/onnxruntime-node/dist/**",
+          "./node_modules/onnxruntime-node/lib/**",
+          "./node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**",
+        ],
+      ]),
+    ),
+  },
+  // Recherche intelligente : seul le moteur ONNX Linux x64 est utile sur Vercel (les autres plateformes pèsent ~250 Mo).
+  outputFileTracingExcludes: {
+    "/**": [
+      "./node_modules/onnxruntime-node/bin/*/darwin/**",
+      "./node_modules/onnxruntime-node/bin/*/win32/**",
+      "./node_modules/onnxruntime-node/bin/*/linux/arm64/**",
+      "./node_modules/onnxruntime-web/**",
+      "./node_modules/@huggingface/transformers/dist/*.web*",
+      "./.data/**",
+    ],
+  },
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   turbopack: {
     rules: {

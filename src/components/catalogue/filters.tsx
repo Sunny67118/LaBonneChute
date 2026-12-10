@@ -6,12 +6,12 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import clsx from "clsx";
-import { Loader2, Search, SlidersHorizontal, X } from "lucide-react";
+import { Loader2, Search, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { CONDITIONS, FORMS, MATERIALS } from "@/lib/format";
 
 const DIST = [10, 25, 50, 75, 100];
 
-export function CatalogueFilters({ count, hasOrigin, defaultRadius }: { count: number; hasOrigin: boolean; defaultRadius: number }) {
+export function CatalogueFilters({ count, hasOrigin, defaultRadius, searchMode = null }: { count: number; hasOrigin: boolean; defaultRadius: number; searchMode?: "semantique" | "mots-cles" | null }) {
   const router = useRouter();
   const path = usePathname();
   const sp = useSearchParams();
@@ -57,7 +57,8 @@ export function CatalogueFilters({ count, hasOrigin, defaultRadius }: { count: n
               setQ(e.target.value);
               debounced({ q: e.target.value });
             }}
-            placeholder="profilé S235, chêne, PEHD…"
+            placeholder="Décrivez votre besoin : « tube pour un châssis », « plexiglas », « chêne pour une table »…"
+            aria-describedby="search-mode"
             className="h-11 w-full rounded-[12px] border border-line bg-bg-1 pl-9 pr-3 text-sm placeholder:text-text-3 focus:border-accent focus:outline-none"
           />
         </label>
@@ -116,7 +117,8 @@ export function CatalogueFilters({ count, hasOrigin, defaultRadius }: { count: n
           <label className="flex flex-col gap-1 text-xs font-semibold text-text-2">
             Trier par
             <select className={sel} value={sp.get("tri") ?? ""} onChange={(e) => push({ tri: e.target.value })}>
-              <option value="">{hasOrigin ? "Distance" : "Plus récents"}</option>
+              <option value="">{searchMode === "semantique" ? "Pertinence" : hasOrigin ? "Distance" : "Plus récents"}</option>
+              {searchMode === "semantique" && <option value="distance">{hasOrigin ? "Distance" : "Ordre par défaut"}</option>}
               <option value="recent">Plus récents</option>
               <option value="prix">Prix total</option>
               <option value="prix_t">Prix à la tonne</option>
@@ -152,6 +154,17 @@ export function CatalogueFilters({ count, hasOrigin, defaultRadius }: { count: n
         </div>
       )}
 
+      <p id="search-mode" className="mt-2 flex items-center gap-1.5 text-xs text-text-2" data-testid="search-mode" data-mode={searchMode ?? ""}>
+        {searchMode === "semantique" ? (
+          <>
+            <Sparkles aria-hidden className="h-3.5 w-3.5 text-accent" /> Recherche intelligente : les lots sont classés selon le sens de votre recherche, pas seulement les mots.
+          </>
+        ) : searchMode === "mots-cles" ? (
+          "Recherche par mots-clés (la recherche intelligente se prépare, réessayez dans quelques secondes)."
+        ) : (
+          <span className="sr-only">Décrivez un usage ou une matière : la recherche comprend le sens de la demande.</span>
+        )}
+      </p>
       {active.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {active.map(([k, label]) => (

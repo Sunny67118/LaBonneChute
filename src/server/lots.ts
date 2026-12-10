@@ -5,6 +5,8 @@ import type { SeedPhoto } from "./seed-photos";
 import { z } from "zod";
 import { getDb, type Queryable } from "./db";
 import { humanRef } from "./crypto";
+import { embedderState, embedderWithin } from "./search/embedder";
+import { rankLots } from "./search/semantic";
 import { getNumber } from "./settings";
 import { suggestPrice } from "./pricing-service";
 import { audit, notify } from "./notify";
@@ -272,13 +274,54 @@ export interface CatalogFilters {
   q?: string;
 }
 
-/** Catalogue public des lots publiés, avec distance depuis le point de l'acheteur. Coordonnées floutées. */
-export async function searchCatalog(
+type CatalogOpts = { sort?: string; favoritesOf?: string; onlyFavorites?: boolean; semantic?: boolean };
+
+/**
+ * Catalogue avec recherche intelligente : si une requête texte est saisie et que le modèle d'embeddings est prêt,
+ * les lots filtrés (matière, distance, prix…) sont classés par pertinence ; sinon, recherche par mots-clés.
+ */
+export async function catalogSearch(
   origin: { lat: number; lng: number } | null,
   f: CatalogFilters,
   excludeOrgId?: string,
-  opts: { sort?: string; favoritesOf?: string; onlyFavorites?: boolean } = {},
-) {
+  opts: CatalogOpts = {},
+): Promise<{ lots: (CatalogRow & { relevance?: number })[]; mode: "semantique" | "mots-cles" | null }> {
+  const text = f.q?.trim();
+  if (text && opts.semantic !== false) {
+    const emb = await embedderWithin(embedderState() === "ready" ? 0 : 2500);
+    if (emb) {
+      try {
+        const rows = await queryCatalog(origin, { ...f, q: undefined }, excludeOrgId, opts, 1000);
+        const ranked = await rankLots(rows, text, emb, await getDb());
+        const explicitSort = opts.sort && opts.sort !== "pertinence";
+        let lots: (CatalogRow & { relevance?: number })[] = ranked;
+        if (explicitSort) {
+          const rel = new Map(ranked.map((r) => [r.id, r.relevance]));
+          lots = rows.filter((r) => rel.has(r.id)).map((r) => ({ ...r, relevance: rel.get(r.id) }));
+        }
+        return { lots: lots.slice(0, 200), mode: "semantique" };
+      } catch (e) {
+        log.warn("search.semantic_failed", { error: String((e as Error).message).slice(0, 200) });
+      }
+    }
+  }
+  return { lots: await queryCatalog(origin, f, excludeOrgId, opts), mode: text ? "mots-cles" : null };
+}
+
+/** Catalogue public des lots publiés, avec distance depuis le point de l'acheteur. Coordonnées floutées. */
+export async function searchCatalog(origin: { lat: number; lng: number } | null, f: CatalogFilters, excludeOrgId?: string, opts: CatalogOpts = {}) {
+  return (await catalogSearch(origin, f, excludeOrgId, opts)).lots;
+}
+
+export type CatalogRow = LotRow & { distance_km: number | null; seller_name: string; seller_verified: boolean; rating: number | null; photo: string | null; photo_blur: string | null; new_mid: string | null; favorite: boolean };
+
+async function queryCatalog(
+  origin: { lat: number; lng: number } | null,
+  f: CatalogFilters,
+  excludeOrgId?: string,
+  opts: CatalogOpts = {},
+  limit = 200,
+): Promise<CatalogRow[]> {
   const db = await getDb();
   const params: unknown[] = [origin?.lat ?? null, origin?.lng ?? null];
   const where = ["l.status = 'publie'"];
@@ -309,7 +352,7 @@ export async function searchCatalog(
         : opts.sort === "recent" || !origin
           ? "l.published_at desc nulls last"
           : "distance_km asc nulls last, l.published_at desc";
-  return db.query<LotRow & { distance_km: number | null; seller_name: string; seller_verified: boolean; rating: number | null; photo: string | null; photo_blur: string | null; new_mid: string | null; favorite: boolean }>(
+  return db.query<CatalogRow>(
     `select l.*, round(l.lat::numeric, 2)::float as lat, round(l.lng::numeric, 2)::float as lng,
             case when $1::float is null then null else distance_km($1, $2, l.lat, l.lng) end as distance_km,
             o.name as seller_name, (o.verification_status = 'verified') as seller_verified,
@@ -321,7 +364,7 @@ export async function searchCatalog(
      from lots l join organizations o on o.id = l.seller_org_id
      where ${where.join(" and ")}
      order by ${order}
-     limit 200`,
+     limit ${Math.min(1000, Math.max(1, Math.floor(limit)))}`,
     params,
   );
 }

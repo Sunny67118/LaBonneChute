@@ -1,4 +1,6 @@
 import "server-only";
+import { getEmbedder, semanticSearchEnabled } from "./search/embedder";
+import { indexPublishedLots } from "./search/semantic";
 import { getDb } from "./db";
 import { notify } from "./notify";
 import { releasePayment, cancelPendingTransaction } from "./transactions";
@@ -11,11 +13,20 @@ import { materialLabel, weight } from "@/lib/format";
 /** Tâches planifiées (Vercel Cron → /api/cron, ou `npm run cron`). Idempotentes. */
 export async function runCron() {
   const db = await getDb();
-  const report = { autoReleased: 0, expired: 0, reminders: 0, digests: 0, cancelledPending: 0, orphanPhotos: 0, subscriptions: { downgrades: 0, trials: 0, graces: 0 } };
+  const report = { autoReleased: 0, expired: 0, reminders: 0, digests: 0, cancelledPending: 0, orphanPhotos: 0, searchIndexed: 0, subscriptions: { downgrades: 0, trials: 0, graces: 0 } };
 
   // 0. Abonnements : descentes arrivées à échéance, essais non convertis, impayés après la période de grâce
   report.subscriptions = await applyDueSubscriptionChanges();
   report.orphanPhotos = await purgeOrphanPhotos();
+  // Recherche intelligente : vecteurs des lots publiés manquants ou périmés.
+  if (semanticSearchEnabled()) {
+    try {
+      const emb = await getEmbedder();
+      report.searchIndexed = await indexPublishedLots(emb, await getDb());
+    } catch {
+      report.searchIndexed = -1;
+    }
+  }
 
   // 1. Libération automatique des fonds après N jours ouvrés sans litige
   const due = await db.query<{ id: string }>(

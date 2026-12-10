@@ -66,3 +66,9 @@ Elles sont visibles dans l'application et signalées comme telles.
 - Pas de notification quand quelqu'un réagit à un message.
 - Le nom du vendeur n'est pas cliquable sur les cartes du catalogue (la carte est déjà un lien) ; il l'est sur la fiche du lot.
 - Les litiges n'ont pas de fil de discussion propre : les profils sont cliquables dans la messagerie du lot et dans la transaction.
+
+## 7. Recherche intelligente
+- Premier chargement du modèle sur une nouvelle instance : environ 10 à 15 s (téléchargement et chargement). Pendant ce temps, la recherche fonctionne par mots-clés.
+- Le lexique d'usages (`src/lib/search-lexicon.ts`) est écrit à la main : il couvre les matières et nuances du catalogue de démo, à compléter avec les vraies annonces.
+- Classement en mémoire : adapté à quelques milliers de lots ; au-delà, passer à pgvector.
+

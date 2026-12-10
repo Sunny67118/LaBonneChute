@@ -39,6 +39,7 @@ Chaque service externe est facultatif ; l'état réel est affiché sur `/statut`
 | Paiement | Bouton « Confirmer le paiement simulé » | Stripe Checkout + Connect (comptes Express) |
 | Abonnements | Changement de formule simulé | Stripe Billing + portail client |
 | Analyse des photos | Saisie manuelle guidée | Gemini (défaut), Claude en secours ; sortie validée par Zod, cache, limites, page admin « IA » |
+| Recherche du catalogue | Mots-clés | Recherche intelligente par défaut, sans clé : modèle Hugging Face `multilingual-e5-small` exécuté sur le serveur (`SEMANTIC_SEARCH=off` pour désactiver) |
 | E-mails | Console + `/admin/emails` (liens magiques lisibles) | Resend |
 | SIRET / géocodage | API publiques gouvernementales (désactivables) | idem |
 | Trackdéchets | Désactivé (facultatif pour les déchets non dangereux) | `simulation` ; `api` non implémenté |

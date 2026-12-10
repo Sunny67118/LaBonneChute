@@ -4,7 +4,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { BellPlus, LogIn } from "lucide-react";
 import type { Ctx } from "@/server/auth";
-import { searchCatalog } from "@/server/lots";
+import { catalogSearch } from "@/server/lots";
+import { getEmbedder, semanticSearchEnabled } from "@/server/search/embedder";
 import { getNumber } from "@/server/settings";
 import { EmptyState, Flash } from "@/components/ui";
 import { LotCard } from "@/components/lot-card";
@@ -17,7 +18,9 @@ export async function CatalogueView({ sp, ctx, basePath, onlyFavorites = false }
   const org = ctx?.org ?? null;
   const origin = org?.lat != null && org.lng != null ? { lat: org.lat, lng: org.lng } : null;
   const maxDist = onlyFavorites ? undefined : sp.distance === "tout" ? undefined : Number(sp.distance ?? (origin ? radius : 0)) || undefined;
-  const lots = await searchCatalog(
+  // Précharge le modèle de recherche dès l'ouverture du catalogue (sans attendre).
+  if (semanticSearchEnabled()) getEmbedder().catch(() => undefined);
+  const { lots, mode } = await catalogSearch(
     origin,
     {
       material: sp.matiere || undefined,
@@ -38,7 +41,7 @@ export async function CatalogueView({ sp, ctx, basePath, onlyFavorites = false }
       <Flash sp={sp} />
       {!onlyFavorites && (
         <Suspense fallback={<div className="skeleton h-16" />}>
-          <CatalogueFilters count={lots.length} hasOrigin={Boolean(origin)} defaultRadius={radius} />
+          <CatalogueFilters count={lots.length} hasOrigin={Boolean(origin)} defaultRadius={radius} searchMode={mode} />
         </Suspense>
       )}
       {!ctx && (
