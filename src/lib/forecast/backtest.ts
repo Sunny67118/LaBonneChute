@@ -95,20 +95,29 @@ export function backtest(flows: FlowSeries[], o: BacktestOptions): { rows: EvalR
       ? o.model
       : trainMl(flows, "backtest", { ...(o.trainParams ?? {}), lastOrigin: (fs) => firstTest(fs) - cal - Hmax - 1 });
   if (model && cal > 0 && o.model === undefined) {
-    const calRows: { actual: number; q: Quantiles }[] = [];
+    const calRows: { h: number; actual: number; q: Quantiles }[] = [];
     for (const fs of flows) {
       const ft = firstTest(fs);
       for (let t = Math.max(MIN_HISTORY - 1, ft - cal); t < ft; t++) {
         const pred = predictMl({ ...model, widen: 1 }, fs, t, Hmax);
-        for (const h of o.horizons) {
+        for (let h = 1; h <= Hmax; h++) {
           if (t + h >= ft) continue; // cible entièrement avant la période de test
           let actual = 0;
           for (let k = 1; k <= h; k++) actual += fs.weeks[t + k].qty_kg;
-          calRows.push({ actual, q: pred[h - 1] });
+          calRows.push({ h, actual, q: pred[h - 1] });
         }
       }
     }
-    model.widen = calibrateWidening(calRows);
+    // Par horizon (les fourchettes longues sont les plus difficiles), repli sur la valeur globale si trop peu de points ;
+    // jamais décroissant avec l'horizon.
+    const global = calibrateWidening(calRows);
+    let prev = 1;
+    model.widen = Array.from({ length: Hmax }, (_, i) => {
+      const r = calRows.filter((x) => x.h === i + 1);
+      const w = Math.max(prev, r.length >= 40 ? calibrateWidening(r) : global);
+      prev = w;
+      return w;
+    });
   }
   const rows: EvalRow[] = [];
   for (const fs of flows) {

@@ -161,8 +161,8 @@ export interface MlModel {
   q50: QuantileModel;
   q90: QuantileModel;
   trainedOn: { flows: number; rows: number };
-  /** Élargissement des intervalles autour de la médiane, calibré hors échantillon (1 = aucun). */
-  widen?: number;
+  /** Élargissement des intervalles autour de la médiane, calibré hors échantillon (1 = aucun) : global ou par horizon (index h − 1). */
+  widen?: number | number[];
 }
 
 export function trainMl(flows: FlowSeries[], version: string, opts: { lastOrigin?: (fs: FlowSeries) => number; params?: Partial<GbmParams>; step?: number } = {}): MlModel {
@@ -186,7 +186,7 @@ export function predictMl(m: MlModel, fs: FlowSeries, t: number, H = MAX_H): (Qu
     const { x, scale } = featuresAt(fs, t, h);
     const k = scale * h;
     const v = [predictQuantile(m.q10, x), predictQuantile(m.q50, x), predictQuantile(m.q90, x)].map((r) => Math.max(0, r * k)).sort((a, b) => a - b);
-    const w = m.widen ?? 1;
+    const w = Array.isArray(m.widen) ? (m.widen[h - 1] ?? m.widen.at(-1) ?? 1) : (m.widen ?? 1);
     if (w !== 1) {
       v[0] = Math.max(0, v[1] - w * (v[1] - v[0]));
       v[2] = v[1] + w * (v[2] - v[1]);

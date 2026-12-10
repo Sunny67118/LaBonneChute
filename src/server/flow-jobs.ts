@@ -20,7 +20,7 @@ import { fmtQty } from "@/lib/forecast/coverage";
 export const DEMO_ANCHOR_KEY = "demo_flows_anchor";
 export const RETRAIN_DAYS = 28;
 export const VALIDATION_WEEKS = 8;
-export const CALIBRATION_WEEKS = 8;
+export const CALIBRATION_WEEKS = 16;
 const HORIZONS = [1, 4, 8, 12];
 
 async function startJob(job: string, q: Queryable) {

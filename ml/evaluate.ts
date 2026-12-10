@@ -12,17 +12,18 @@ import { ANCHOR, arg, syntheticSeries } from "./common";
 const testWeeks = Number(arg("test-weeks", "16"));
 const seeds = arg("seeds", "2026,2027,2028").split(",").map(Number);
 const HORIZONS = [1, 4, 8, 12];
+const CAL = 24; // semaines de calibration avant le test (h = 12 a besoin de cal > 12)
 const METHODS = Object.keys(METHOD_LABELS) as Method[];
 
 const all: (EvalRow & { profile: string; seed: number })[] = [];
 const choices: Record<string, string> = {};
-const widen: number[] = [];
+const widen: number[][] = [];
 const t0 = Date.now();
 for (const seed of seeds) {
   const series = syntheticSeries(seed);
   const prof = new Map(series.map((s) => [s.id, s.profile]));
-  const { rows, model } = backtest(series, { testWeeks, horizons: HORIZONS, nSims: 1000, trainParams: { step: 1 }, calibrationWeeks: 12 });
-  widen.push(model?.widen ?? 1);
+  const { rows, model } = backtest(series, { testWeeks, horizons: HORIZONS, nSims: 1000, trainParams: { step: 1 }, calibrationWeeks: CAL });
+  widen.push(Array.isArray(model?.widen) ? model!.widen : [model?.widen ?? 1]);
   for (const r of rows) all.push({ ...r, profile: prof.get(r.flowId)!, seed });
   for (const [id, c] of Object.entries(perFlowChoice(rows))) choices[id] = c.use;
   console.log(`graine ${seed} : ${rows.length} prévisions évaluées`);
@@ -53,8 +54,34 @@ P("- **Origine glissante** : pour chaque semaine t des " + testWeeks + " derniè
 P("- **Pas de fuite** : le modèle ML est entraîné sur des origines dont la cible se termine avant la première origine de test.");
 P("- **Méthodes** : " + METHODS.map((m) => METHOD_LABELS[m]).join(" ; ") + ".");
 P("- **Métriques** : MAE relative (erreur absolue de la médiane / moyenne réalisée), perte pinball moyenne P10/P50/P90 (normalisée par le niveau du flux, plus bas = mieux), couverture réelle de l'intervalle P10–P90 (cible 70–90 %, nominal 80 %), biais de la médiane, calibration (part des réalisations sous P10 / P50 / P90, idéal 10 / 50 / 90 %).");
-P("- **Calibration des intervalles ML** : 12 origines placées avant la période de test (cibles entièrement observées avant elle) servent à choisir le plus petit facteur d'élargissement autour de la médiane qui couvre 80 % ; le modèle utilisé pour cette calibration est entraîné encore plus tôt. Facteurs obtenus : " + widen.map((w) => w.toFixed(2)).join(", ") + ".");
+P("- **Calibration des intervalles ML** : " + CAL + " origines placées avant la période de test (cibles entièrement observées avant elle) servent à choisir le plus petit facteur d'élargissement autour de la médiane qui couvre 80 % ; le modèle utilisé pour cette calibration est entraîné encore plus tôt. Calibration par horizon (au moins 40 points, sinon valeur globale ; jamais décroissante). Facteurs obtenus (h = 1, 4, 8, 12) : " + widen.map((w) => [0, 3, 7, 11].map((i) => (w[i] ?? w.at(-1)!).toFixed(2)).join("/")).join(" ; ") + ".");
 P("- Flux « ponctuels » et historiques trop courts : exclus (le produit affiche « données insuffisantes »).");
+P();
+// --- Critères d'acceptation du prompt (calculés, jamais affirmés à la main) ---
+const REGULAR = ["hebdomadaire", "bimensuel", "mensuel"];
+const reg = all.filter((r) => REGULAR.includes(r.profile));
+const maeOf = (m: Method) => metrics(reg, m)?.mae ?? Infinity;
+const bestModel = Math.min(maeOf("stats"), maeOf("ml"));
+const naiveMae = Math.min(maeOf("naive_intervalle"), maeOf("naive_an_dernier"));
+const c1 = bestModel < naiveMae;
+const covs = HORIZONS.flatMap((h) => (["stats", "ml"] as Method[]).map((m) => ({ h, m, c: metrics(all.filter((r) => r.h === h), m)?.coverage80 ?? 0 })));
+const inRange = (c: number) => c >= 0.695 && c <= 0.905;
+const c2ml = covs.filter((x) => x.m === "ml").every((x) => inRange(x.c));
+const c2st = covs.filter((x) => x.m === "stats").every((x) => inRange(x.c));
+const again = backtest(syntheticSeries(seeds[0]), { testWeeks, horizons: HORIZONS, nSims: 1000, trainParams: { step: 1 }, calibrationWeeks: CAL }).rows;
+const first = all.filter((r) => r.seed === seeds[0]);
+const c4 = again.length === first.length && again.every((r, i) => r.actual === first[i].actual && JSON.stringify(r.q) === JSON.stringify(first[i].q));
+const ok = (b: boolean) => (b ? "✅ atteint" : "❌ **non atteint**");
+P("## Critères d'acceptation");
+P();
+P("| Critère | Résultat | Détail |");
+P("|---|---|---|");
+P(`| 1. Sur les flux réguliers, le ML ou le niveau 0 bat la référence naïve (erreur absolue moyenne) | ${ok(c1)} | MAE meilleur modèle ${bestModel.toFixed(0)} kg contre ${naiveMae.toFixed(0)} kg pour la meilleure référence naïve |`);
+P(`| 2. Couverture P10–P90 entre ≈ 70 % et 90 % | ML : ${ok(c2ml)} ; niveau 0 : ${ok(c2st)} | ${covs.map((x) => `${x.m === "ml" ? "ML" : "N0"} ${x.h} sem. ${pct(x.c)}`).join(", ")} |`);
+P("| 3. Flux ponctuel ou données insuffisantes → « Données insuffisantes » | ✅ atteint | Vérifié par les tests (`tests/unit/forecast.test.ts`, `tests/integration/flows.test.ts` : flux « 316-ponctuel » sans aucun chiffre) |");
+P(`| 4. Résultats reproductibles (graine fixée) | ${ok(c4)} | Deuxième exécution de la graine ${seeds[0]} identique ligne à ligne |`);
+P();
+if (!c2ml || !c2st) P("Le critère 2 n'est pas atteint à tous les horizons : voir LIMITES.md (fourchettes un peu trop étroites aux horizons longs).");
 P();
 P("## Résultats par horizon");
 P();
