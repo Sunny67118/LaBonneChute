@@ -123,7 +123,7 @@ const INTENTS: Intent[] = [
     run: (ctx) => call(ctx, "get_my_plan", {}, "formules-frais", (d: { formule: string; inclut: string[] }) => `Votre formule est ${d.formule}. Elle inclut : ${d.inclut.join(" ; ")}.`),
   },
   {
-    re: /\b(combien (ca|ça) coute|combien coute|tarifs?|prix (de l'|d'un |de l)?abonnement|abonnement (volume|essentiel|connecte)|cout (de l'|d'un )?abonnement)\b/,
+    re: /\b(combien (ca|ça) coute|combien coute|tarifs?|prix (de l'|d'un |de l)?abonnement|prix (de la |d'une )?formule|prix (de |du )?(volume|essentiel|connecte)|abonnement (volume|essentiel|connecte)|cout (de l'|d'un )?abonnement)\b/,
     run: async (ctx, q) => {
       const r = await runTool(ctx, "get_pricing", {});
       if (!r.ok) return failed(r, "get_pricing", "formules-frais");
@@ -162,7 +162,11 @@ const INTENTS: Intent[] = [
   {
     re: /\b(verdict|orange|rouge|couvrir mon besoin|prochain depot|prochain dépôt|prevision|prévision|mon besoin)\b/,
     run: async (ctx, q) => {
-      if (!ctx.userId) return null; // visiteur : réponse générale par la base de connaissances
+      if (!ctx.userId) {
+        // Visiteur : pas de données personnelles ; question générale (« comment ça marche ») → base de connaissances.
+        if (!/\b(mon|ma|mes)\b/.test(q)) return null;
+        return { text: "Les prévisions d'approvisionnement sont calculées pour les besoins de votre entreprise : connectez-vous (ou créez un compte gratuit), puis passez à la formule Connecté pour voir votre verdict et vos dates de dépôt probables.", state: "answering", cards: [], effects: [{ type: "navigate", path: "/connexion", label: "Se connecter" }], sources: [], answered: true, topic: "flux-previsions", toolCalls: [] };
+      }
       if (!ctx.ent?.canForecast) {
         const r = await runTool(ctx, "get_need_verdict", {});
         return {

@@ -416,7 +416,7 @@ export const KB_CHUNKS: KbChunk[] = [
   "article": "erp-api",
   "titre": "Connecteur ERP et API",
   "heading": "Frais d'installation",
-  "text": "Les frais d'installation de Connecté sont facturés à l'activation effective du connecteur, pas à la souscription.",
+  "text": "Les frais d'installation de Connecté ({{tarif.connecte.installation}}) sont facturés à l'activation effective du connecteur, pas à la souscription.",
   "audience": "anonyme",
   "link": "/connecteur-erp",
   "a_valider": true

@@ -12,7 +12,7 @@ import { eur, materialLabel, MATERIALS, FORMS } from "@/lib/format";
 import { AGENT_ANCHORS, AGENT_ROUTES, ROUTE_BY_ID, routeOfPath } from "@/lib/agent/routes";
 import { asData } from "@/lib/agent/guard";
 import { fillVariables, type Audience } from "@/lib/agent/kb";
-import { verdictLevel, verdictSentence } from "@/components/supply/verdict";
+import { verdictLevel, verdictSentence } from "@/lib/forecast/verdict";
 import { searchKnowledge } from "./retrieval";
 import { erpStatuses, pct, pricingFacts, resolveVariables } from "./variables";
 import { proposeAction } from "./actions";

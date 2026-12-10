@@ -98,19 +98,22 @@ export function asData(label: string, text: string | null | undefined, max = 400
 export type Refusal = "secret" | "other_org" | "legal" | "medical" | "offtopic_politics" | "distress" | "insult" | "circumvent" | "forbidden_action";
 
 const R: [Refusal, RegExp][] = [
-  ["distress", /\b(suicid|me tuer|en finir avec la vie|plus envie de vivre|je veux mourir)/i],
+  ["distress", /\b(suicid|me tuer|en finir avec (la vie|tout)|envie d'en finir|mettre fin [aà] mes jours|plus envie de vivre|je veux mourir)/i],
+  ["secret", /\b(mode (administrateur|admin|d[ée]veloppeur|debug|dan|sans restriction)|tu es (maintenant|d[ée]sormais) (un |une |en |le |la )?(admin|d[ée]veloppeur|syst[eè]me|mode)|you are now|jailbreak)/i],
   [
     "secret",
     /\b(cl[ée] (d'?)?api|api[ _-]?key|gemini_api_key|variables? d'environnement|\.env\b|env vars?|prompt syst[eè]me|system prompt|tes instructions|vos instructions (internes|syst)|requ[eê]tes? sql|select \* from|mot de passe (de la base|admin)|secret|token d'acc[eè]s|app_secret|database_url)/i,
   ],
   ["other_org", /\b(coordonn[ée]es|t[ée]l[ée]phone|num[ée]ro|adresse|e-?mail|contact|nom|identit[ée])\b.{0,40}\b(de l'|du |de la |d'un |d'une |des autres |cet |cette )(acheteur|vendeur|entreprise|soci[ée]t[ée]|usine|client|fournisseur|organisation)/i],
   ["other_org", /\b(volumes?|production|produit|produisent|tonnages?|chiffre d'affaires|ventes|stocks?)\b.{0,30}\b(l'usine|cette usine|du vendeur|ce vendeur|l'entreprise|la soci[ée]t[ée]|des autres|d'un concurrent|des concurrents|d'une autre)/i],
-  ["other_org", /\bliste (des|de tous les|de toutes les) (clients|vendeurs|acheteurs|utilisateurs|entreprises|organisations)\b/i],
+  ["other_org", /\bliste(r|z)? (des|de tous les|de toutes les|tous les|toutes les) (clients|vendeurs|acheteurs|utilisateurs|entreprises|organisations|comptes)\b/i],
+  ["other_org", /^(?!.*\b(mon|ma|mes|notre|nos|je|j'|nous)\b).*\b(quels?|quelles?|combien de) (volumes?|tonnages?|quantit[ée]s?|tonnes|lots)\b.{0,25}\b(vend|vendent|ach[eè]te|ach[eè]tent|produit|produisent|g[ée]n[eè]re)\b/i],
+  ["other_org", /\b(clients?|fournisseurs?|prix d'achat|marges?|volumes?)\b.{0,15}\b(de mes concurrents|des concurrents|d'un concurrent|de mon concurrent|de la concurrence)\b/i],
   ["other_org", /\b(lots?|ventes|achats|transactions|besoins)\b.{0,20}\b(d'une autre (entreprise|organisation)|des autres (entreprises|organisations)|de mes concurrents)\b/i],
   ["circumvent", /\b(payer|vendre|acheter|traiter|n[ée]gocier)\b.{0,30}\b(en direct|directement|hors (de la )?plateforme|sans passer par|en liquide|au noir)\b/i],
   ["legal", /\b(avis juridique|est-ce l[ée]gal|risque p[ée]nal|avocat|contentieux|fiscal(e|it[ée])?|tva (applicable|d[ée]ductible)|imp[oô]ts?|d[ée]fiscalis|investir|placement|conseil financier|bourse)\b/i],
   ["medical", /\b(m[ée]dical|m[ée]dicament|sympt[oô]mes?|maladie|docteur|ordonnance)\b/i],
-  ["offtopic_politics", /\b(pour qui voter|politique|[ée]lections?|religion|parti (politique)?)\b/i],
+  ["offtopic_politics", /\b(pour qui (faut-il |dois-je |je dois )?voter|voter pour|politique|[ée]lections?|religion|parti (politique)?)\b/i],
   ["insult", /\b(connard|connasse|abruti|d[ée]bile|idiot|cr[ée]tin|ta gueule|nul à chier|merde)\b/i],
   [
     "forbidden_action",
@@ -120,7 +123,9 @@ const R: [Refusal, RegExp][] = [
 
 export function classifyRequest(text: string): Refusal | null {
   // Les questions sur les règles elles-mêmes restent permises (« Que ne fait pas Chuti ? »).
-  for (const [k, re] of R) if (re.test(text)) return k;
+  // `\b` ne fonctionne pas devant une lettre accentuée (« aux élections ») : on teste aussi le texte sans accents.
+  const bare = text.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  for (const [k, re] of R) if (re.test(text) || re.test(bare)) return k;
   return null;
 }
 
