@@ -10,7 +10,8 @@ Consigne : « prompt5 - ML reserve Connecte, donnees demo et visuels publics.md 
 - [x] **N3** : vocabulaire simplifié, glossaire (migration `0017`), verdict, « Que faire maintenant ? », vue Simple/Détaillé, assistant en 3 questions, visite guidée, états vides, « Annuler » ; `docs/RECETTE-UX.md`.
 - [x] **P1–P7** : illustrations SVG, accueil animé et 3 piliers, `/comment-ca-marche`, `/connecteur-erp` (migration `0018`, admin `/admin/connecteurs`), tutoriels illustrés, réemploi dans Déclarer, accessibilité (axe), tests visuels.
 - Vérifications : `npm run check` (199 tests) ; e2e `visuels`, `ux`, `radar`, `pages` passés en local.
-- À faire : lancer « Ajouter le jeu de démo étendu » depuis `/admin/radar` en production ; faire trancher les deux points « À VALIDER » (Connecté ouvert à tous, frais de mise en service à l'activation).
+- Production : jeu de démo étendu chargé le 10 décembre 2026 (≈ 107 s, modèle réentraîné sur 63 sources) ; `connecte@demo` / `demo1234` disponible.
+- À faire : trancher les deux points « À VALIDER » (Connecté ouvert à tous, frais de mise en service à l'activation).
 
 ## Complément n° 4 (branche `feat/fiche-matiere-et-flux`) — terminé, fusionné dans `main` et déployé
 Consigne : « Prompt4 - fiche matiere et suivi des flux ML.md ». Ordre : audit → K → M → L → documentation.
