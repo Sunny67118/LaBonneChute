@@ -147,6 +147,11 @@ async function seedExtra(db: Db) {
     await seedExtraIfMissing(q);
     // Fiches techniques de démonstration (chantier K) : complète aussi les bases déjà en service.
     await seedDemoSpecsIfMissing(q);
+    // Flux récurrents de démonstration (chantier L) : séries synthétiques étiquetées « démo ».
+    if (process.env.SEED_DEMO_FLOWS !== "false") {
+      const { seedDemoFlowsIfMissing } = await import("./seed-flows");
+      await seedDemoFlowsIfMissing(q);
+    }
   });
 }
 

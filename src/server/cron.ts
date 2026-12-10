@@ -1,5 +1,6 @@
 import "server-only";
 import { sendDueReminders } from "./republish";
+import { runFlowJobs } from "./flow-jobs";
 import { getEmbedder, semanticSearchEnabled } from "./search/embedder";
 import { indexPublishedLots } from "./search/semantic";
 import { getDb } from "./db";
@@ -14,13 +15,15 @@ import { materialLabel, weight } from "@/lib/format";
 /** Tâches planifiées (Vercel Cron → /api/cron, ou `npm run cron`). Idempotentes. */
 export async function runCron() {
   const db = await getDb();
-  const report = { republishReminders: 0, autoReleased: 0, expired: 0, reminders: 0, digests: 0, cancelledPending: 0, orphanPhotos: 0, searchIndexed: 0, subscriptions: { downgrades: 0, trials: 0, graces: 0 } };
+  const report = { flows: {} as Record<string, unknown>, republishReminders: 0, autoReleased: 0, expired: 0, reminders: 0, digests: 0, cancelledPending: 0, orphanPhotos: 0, searchIndexed: 0, subscriptions: { downgrades: 0, trials: 0, graces: 0 } };
 
   // 0. Abonnements : descentes arrivées à échéance, essais non convertis, impayés après la période de grâce
   report.subscriptions = await applyDueSubscriptionChanges();
   report.orphanPhotos = await purgeOrphanPhotos();
   // Remise en vente : rappels hebdomadaires (notification + lien direct, jamais de publication automatique).
   report.republishReminders = await sendDueReminders().catch(() => -1);
+  // Radar d'approvisionnement : séries, prévisions, couverture, alertes ; réentraînement ML tous les 28 jours.
+  report.flows = await runFlowJobs().catch(() => ({ error: true }));
   // Recherche intelligente : vecteurs des lots publiés manquants ou périmés.
   if (semanticSearchEnabled()) {
     try {
