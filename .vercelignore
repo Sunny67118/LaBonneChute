@@ -7,3 +7,8 @@ playwright-report
 !.env.example
 *.pem
 *.key
+Document-Administratif-Projet
+*.docx
+Prompt*.md
+ml/data
+ml/out
